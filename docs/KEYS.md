@@ -44,7 +44,7 @@ npm run keys -- help
 | `--type` | `1h`, `24h`, `7d`, `lifetime` (required for generate) |
 | `--count` | 1 to 50 keys at once |
 | `--note` | Free text, stored with the key |
-| `--universe` | Binds the key to one UniverseId; without it the key works in every registered experience |
+| `--universe` | The UniverseId the key belongs to. Default: the first registered UniverseId in `Games.lua` that is not 0. Every key works in exactly one experience |
 | `--expired` | Creates the key already expired (tests) |
 | `--reason` | Revoke reason |
 

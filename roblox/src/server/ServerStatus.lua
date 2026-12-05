@@ -44,19 +44,25 @@ end
 
 -- Returns true when the check reached a final answer (ready or blocked)
 function ServerStatus.check(): boolean
-	local entry = GameGuard.currentGame()
-	if not entry then
-		warn(("[Encryptix] UniverseId %d is not in Config.Games - licensing is blocked on this server."):format(game.GameId))
-		set(Constants.ServerStatus.Blocked, "NOT_REGISTERED")
+	local entry, localCode = GameGuard.check()
+	if entry then
+		status.gameName = entry.name
+	end
+	if localCode or not entry then
+		if localCode == "NOT_REGISTERED" then
+			warn(("[Encryptix] UniverseId %d is not in Games.lua - licensing is blocked on this server."):format(game.GameId))
+		else
+			warn("[Encryptix] licensing is blocked on this server: " .. tostring(localCode))
+		end
+		set(Constants.ServerStatus.Blocked, localCode or "NOT_REGISTERED")
 		return true
 	end
-	status.gameName = entry.name
 
 	local okGame, gameData = BackendClient.request("GET", "/v1/games/" .. tostring(entry.universeId), nil, false)
 	if not okGame then
 		Tracking.error(gameData.code)
 		if gameData.code == "NOT_FOUND" then
-			warn("[Encryptix] Backend does not know this UniverseId. Add it to config/games.json.")
+			warn("[Encryptix] Backend does not know this UniverseId. Check that the backend reads the same Games.lua.")
 			set(Constants.ServerStatus.Blocked, "NOT_REGISTERED")
 			return true
 		end
@@ -75,6 +81,12 @@ function ServerStatus.check(): boolean
 	end
 	if not gameData.enabled then
 		set(Constants.ServerStatus.Blocked, "GAME_DISABLED")
+		return true
+	end
+	-- the backend's minimum for THIS experience (system minimum or the game's Version)
+	if (Constants.compareVersions(Constants.SYSTEM_VERSION, gameData.minimumSupportedVersion) or 0) < 0 then
+		warn(("[Encryptix] This server runs %s, the experience requires %s."):format(Constants.SYSTEM_VERSION, tostring(gameData.minimumSupportedVersion)))
+		set(Constants.ServerStatus.Blocked, "OUTDATED_VERSION")
 		return true
 	end
 

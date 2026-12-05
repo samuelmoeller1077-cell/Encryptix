@@ -18,7 +18,7 @@ const { server } = createApp({ env, db, games, changelog, logger });
 
 const cfg = games();
 for (const g of cfg.games) {
-  if (g.universeId === 0) logger.warn(`game "${g.id}" has universeId 0 - set the real UniverseId in config/games.json`);
+  if (g.universeId === 0) logger.warn(`game "${g.name}" has UniverseId 0 - set the real UniverseId in roblox/src/server/Games.lua`);
 }
 
 server.on("error", (err: NodeJS.ErrnoException) => {

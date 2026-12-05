@@ -19,7 +19,8 @@ Player ── KeyPanel (client) ──remote──▶ Roblox server ──HTTPS�
 | --- | --- |
 | `backend/` | TypeScript API (Node.js 23.6+, no npm dependencies), key CLI, tests |
 | `roblox/` | Roblox server modules, the KeyPanel UI, shared constants (Rojo layout) |
-| `config/games.json` | Registered experiences (UniverseId), system version, minimum version |
+| `roblox/src/server/Games.lua` | **Game registry**: the one list of supported experiences (UniverseId), read by Roblox and the backend |
+| `config/system.json` | System version, minimum supported version, status |
 | `docs/` | Detailed guides, see below |
 | `CHANGELOG.md` | Version history; the backend reads it for version information |
 | `Encryptix.lua`, `Library.lua`, `Loader.lua` | Older standalone client script (unchanged, separate from V1) |
@@ -34,7 +35,7 @@ npm run keys -- generate --type 24h --universe <YourUniverseId>
 npm start            # http://127.0.0.1:8787/v1/health
 ```
 
-Then set your UniverseId in `config/games.json` and `roblox/src/server/Config.lua`, put the
+Then set your UniverseId in `roblox/src/server/Games.lua` (the only place), put the
 Roblox code into your place and test in Studio. Step by step: [docs/ROBLOX.md](docs/ROBLOX.md).
 
 ## Documentation

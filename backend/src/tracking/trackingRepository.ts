@@ -17,7 +17,7 @@ export interface SessionReport {
   universeId: number;
   systemVersion: string;
   event: "start" | "heartbeat" | "end";
-  stats?: { verifySuccess: number; verifyFailed: number; backendErrors: number };
+  stats?: { verifyRequests: number; verifySuccess: number; verifyFailed: number; backendErrors: number };
   at: number;
 }
 
@@ -27,7 +27,7 @@ export interface UniverseStats {
   successfulVerifications: number;
   failedVerifications: number;
   failuresByCode: Record<string, number>;
-  sessions: { total: number; open: number; reportedBackendErrors: number };
+  sessions: { total: number; open: number; reportedRequests: number; reportedBackendErrors: number };
 }
 
 export class TrackingRepository {
@@ -45,20 +45,21 @@ export class TrackingRepository {
 
   /** Upserts a server session. Counters are cumulative values sent by the Roblox server. */
   reportSession(s: SessionReport): void {
-    const st = s.stats ?? { verifySuccess: 0, verifyFailed: 0, backendErrors: 0 };
+    const st = s.stats ?? { verifyRequests: 0, verifySuccess: 0, verifyFailed: 0, backendErrors: 0 };
     this.db
       .prepare(
-        `INSERT INTO game_sessions (server_id, universe_id, system_version, started_at, last_seen_at, ended_at, verify_success, verify_failed, backend_errors)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO game_sessions (server_id, universe_id, system_version, started_at, last_seen_at, ended_at, verify_requests, verify_success, verify_failed, backend_errors)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(server_id, universe_id) DO UPDATE SET
            system_version = excluded.system_version,
            last_seen_at   = excluded.last_seen_at,
            ended_at       = COALESCE(excluded.ended_at, game_sessions.ended_at),
+           verify_requests = MAX(game_sessions.verify_requests, excluded.verify_requests),
            verify_success = MAX(game_sessions.verify_success, excluded.verify_success),
            verify_failed  = MAX(game_sessions.verify_failed, excluded.verify_failed),
            backend_errors = MAX(game_sessions.backend_errors, excluded.backend_errors)`,
       )
-      .run(s.serverId, s.universeId, s.systemVersion, s.at, s.at, s.event === "end" ? s.at : null, st.verifySuccess, st.verifyFailed, st.backendErrors);
+      .run(s.serverId, s.universeId, s.systemVersion, s.at, s.at, s.event === "end" ? s.at : null, st.verifyRequests, st.verifySuccess, st.verifyFailed, st.backendErrors);
   }
 
   stats(universeId: number): UniverseStats {
@@ -70,9 +71,9 @@ export class TrackingRepository {
       .all(universeId) as unknown as { code: string; n: number }[];
     const sessions = this.db
       .prepare(
-        "SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN ended_at IS NULL THEN 1 ELSE 0 END), 0) AS open, COALESCE(SUM(backend_errors), 0) AS errs FROM game_sessions WHERE universe_id = ?",
+        "SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN ended_at IS NULL THEN 1 ELSE 0 END), 0) AS open, COALESCE(SUM(verify_requests), 0) AS reqs, COALESCE(SUM(backend_errors), 0) AS errs FROM game_sessions WHERE universe_id = ?",
       )
-      .get(universeId) as { total: number; open: number; errs: number };
+      .get(universeId) as { total: number; open: number; reqs: number; errs: number };
     const total = Number(totals.total);
     const ok = Number(totals.ok);
     return {
@@ -81,7 +82,7 @@ export class TrackingRepository {
       successfulVerifications: ok,
       failedVerifications: total - ok,
       failuresByCode: Object.fromEntries(byCode.map((r) => [r.code ?? "UNKNOWN", Number(r.n)])),
-      sessions: { total: Number(sessions.total), open: Number(sessions.open), reportedBackendErrors: Number(sessions.errs) },
+      sessions: { total: Number(sessions.total), open: Number(sessions.open), reportedRequests: Number(sessions.reqs), reportedBackendErrors: Number(sessions.errs) },
     };
   }
 }

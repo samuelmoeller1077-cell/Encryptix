@@ -86,7 +86,8 @@ function main(): void {
 
   const keys = new KeyRepository(db, env.keyHashSecret);
   const now = Date.now();
-  const defaultUniverse = games().games[0].universeId;
+  const registered = games().games;
+  const defaultUniverse = (registered.find((g) => g.universeId !== 0) ?? registered[0]).universeId;
   const universeId = values.universe !== undefined ? Number(values.universe) : defaultUniverse;
   if (!Number.isSafeInteger(universeId) || universeId < 0) fail("--universe must be a whole number");
 
@@ -103,7 +104,7 @@ function main(): void {
       if (!isKeyType(values.type)) fail(`--type must be one of: ${KEY_TYPES.join(", ")}`);
       const count = Number(values.count);
       if (!Number.isInteger(count) || count < 1 || count > 50) fail("--count must be between 1 and 50");
-      if (universeId === 0) console.warn("Warning: universeId is 0. Set the real UniverseId in config/games.json, or keys will not match your experience.\n");
+      if (universeId === 0) console.warn("Warning: universeId is 0. Set the real UniverseId in roblox/src/server/Games.lua (or pass --universe), or keys will not match your experience.\n");
       console.log(`Generated ${count} development key(s)  [type ${values.type}, UniverseId ${universeId}]`);
       console.log("Copy them now - they are NOT stored in plaintext and cannot be shown again.\n");
       for (let i = 0; i < count; i++) {
@@ -150,11 +151,12 @@ function main(): void {
     case "stats": {
       const s = new TrackingRepository(db).stats(universeId);
       console.log(`Tracking for UniverseId ${universeId}`);
-      console.log(`  Verification requests  ${s.totalVerifications}`);
+      console.log(`  Verifications (backend) ${s.totalVerifications}`);
       console.log(`  Successful             ${s.successfulVerifications}`);
       console.log(`  Failed                 ${s.failedVerifications}`);
       for (const [code, n] of Object.entries(s.failuresByCode)) console.log(`    ${code.padEnd(22)} ${n}`);
       console.log(`  Server sessions        ${s.sessions.total} (${s.sessions.open} open)`);
+      console.log(`  Requests sent (Roblox) ${s.sessions.reportedRequests}`);
       console.log(`  Backend errors (Roblox) ${s.sessions.reportedBackendErrors}`);
       break;
     }

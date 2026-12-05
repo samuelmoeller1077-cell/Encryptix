@@ -15,7 +15,8 @@ export interface EnvConfig {
   databasePath: string;
   logFile: string | null;
   logLevel: "debug" | "info" | "warn" | "error";
-  gamesConfigPath: string;
+  systemConfigPath: string;
+  gamesRegistryPath: string;
   changelogPath: string;
   rateLimit: { windowMs: number; verifyMax: number; generalMax: number };
   trustProxy: boolean;
@@ -65,7 +66,8 @@ export function readEnv(env: NodeJS.ProcessEnv, backendDir: string): EnvConfig {
     databasePath: path(env.DATABASE_PATH || "./data/encryptix.db"),
     logFile: env.LOG_FILE === "" ? null : path(env.LOG_FILE || "./logs/backend.log"),
     logLevel,
-    gamesConfigPath: path(env.GAMES_CONFIG_PATH || "../config/games.json"),
+    systemConfigPath: path(env.SYSTEM_CONFIG_PATH || "../config/system.json"),
+    gamesRegistryPath: path(env.GAMES_REGISTRY_PATH || "../roblox/src/server/Games.lua"),
     changelogPath: path(env.CHANGELOG_PATH || "../CHANGELOG.md"),
     rateLimit: {
       windowMs: int(env.RATE_LIMIT_WINDOW_MS, 60_000, "RATE_LIMIT_WINDOW_MS"),

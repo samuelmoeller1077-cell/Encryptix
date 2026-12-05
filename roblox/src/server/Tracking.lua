@@ -12,7 +12,7 @@ local Constants = require(game:GetService("ReplicatedStorage"):WaitForChild("Enc
 
 local Tracking = {}
 
-local counters = { verifySuccess = 0, verifyFailed = 0, backendErrors = 0 }
+local counters = { verifyRequests = 0, verifySuccess = 0, verifyFailed = 0, backendErrors = 0 }
 local serverId = (game.JobId ~= "" and game.JobId) or HttpService:GenerateGUID(false)
 local lastSent = ""
 local started = false
@@ -26,6 +26,11 @@ local BACKEND_ERROR_CODES = {
 	CONFIG_ERROR = true,
 	UNAUTHORIZED = true,
 }
+
+-- Call once per verification request sent to the backend
+function Tracking.request()
+	counters.verifyRequests += 1
+end
 
 function Tracking.verification(success: boolean)
 	if success then

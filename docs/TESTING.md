@@ -25,7 +25,12 @@ controllable clock, so nothing touches your `data/` folder. They cover:
 | 11 | Disabled experience | `GAME_DISABLED` |
 | 12 | Outdated system version | `OUTDATED_VERSION` |
 
-Plus: wrong/missing API key, status endpoint, health, game config, version info, tracking,
+| 12b | Game with its own `Version` higher than the system minimum | `OUTDATED_VERSION` for that game only |
+
+Plus: Games.lua parser (documented format, comments, rejects function calls/operators/variables,
+duplicate keys), registry rules (duplicate UniverseId, PlaceId refused, unknown fields, disabled
+games, versions), the repository's real `Games.lua`/`system.json` being valid and matching
+`Constants.lua`, wrong/missing API key, status endpoint, health, game config, version info, tracking,
 and unit tests for key format, hashing, semver, changelog parsing, config validation and
 log redaction.
 
@@ -33,7 +38,7 @@ Optional type check (needs TypeScript installed): `npx -p typescript tsc --noEmi
 
 ## Roblox Studio checklist
 
-Preparation: backend running (`npm start`), UniverseId set in `games.json` and `Config.lua`,
+Preparation: backend running (`npm start`), UniverseId set in `Games.lua`,
 HTTP allowed, `EncryptixLocalSecrets` in ServerStorage, a few keys generated:
 
 ```powershell
@@ -70,9 +75,11 @@ Press **Play** and tick each item.
 - [ ] Stop the backend, submit a key -> "license server not reachable" warning, retry possible
 - [ ] Wrong `ApiKey` in EncryptixLocalSecrets -> panel locked, Output shows `UNAUTHORIZED`
 - [ ] Remove EncryptixLocalSecrets -> panel locked, Output shows `CONFIG_ERROR`
-- [ ] `"enabled": false` in games.json (backend reloads automatically), new Play -> locked "disabled"
+- [ ] `Enabled = false` in Games.lua (in Studio and in the repo file the backend reads), new Play -> locked "disabled"
 - [ ] `minimumSupportedVersion` `"2.0.0"`, new Play -> locked "outdated"
-- [ ] UniverseId in Config.lua changed to 0 -> locked "not registered"
+- [ ] UniverseId in Games.lua changed to 0 -> locked "not registered"
+- [ ] Game `Version = "9.0.0"` in Games.lua -> backend refuses the file (higher than the system version) and keeps the old one; Studio copy -> locked "outdated"
+- [ ] Same UniverseId twice in Games.lua -> Output shows "Games.lua is invalid", panel locked
 - [ ] HTTP Requests off -> panel locked, Output shows `HTTP_DISABLED`
 
 **Authorization**
@@ -81,6 +88,6 @@ Press **Play** and tick each item.
 - [ ] After respawn (reset character) the panel does not reappear
 
 **Tracking**
-- [ ] `npm run keys -- stats` shows the verification counts of the session
+- [ ] `npm run keys -- stats` shows the verification counts and "Requests sent (Roblox)" of the session (after the server stops or a 5-min heartbeat)
 
 Reset everything afterwards (`enabled: true`, minimum `1.0.0`, correct UniverseId).

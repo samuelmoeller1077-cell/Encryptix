@@ -5,8 +5,9 @@
 
 local Constants = {}
 
--- Must match a version the backend accepts (config/games.json -> minimumSupportedVersion)
-Constants.SYSTEM_VERSION = "1.0.0"
+-- Version of this Encryptix code. The backend refuses versions below
+-- config/system.json -> minimumSupportedVersion and below the game's Version in Games.lua.
+Constants.SYSTEM_VERSION = "1.1.0"
 
 Constants.REMOTE_FOLDER = "EncryptixRemotes"
 Constants.Remotes = {
@@ -54,6 +55,26 @@ function Constants.normalizeKey(input: any): string?
 		return nil
 	end
 	return key
+end
+
+-- Compares "1.2.3" style versions: -1 if a < b, 0 if equal, 1 if a > b, nil if invalid
+function Constants.compareVersions(a: any, b: any): number?
+	if typeof(a) ~= "string" or typeof(b) ~= "string" then
+		return nil
+	end
+	local a1, a2, a3 = string.match(a, "^(%d+)%.(%d+)%.(%d+)$")
+	local b1, b2, b3 = string.match(b, "^(%d+)%.(%d+)%.(%d+)$")
+	if not a1 or not b1 then
+		return nil
+	end
+	local pa = { tonumber(a1), tonumber(a2), tonumber(a3) }
+	local pb = { tonumber(b1), tonumber(b2), tonumber(b3) }
+	for i = 1, 3 do
+		if pa[i] ~= pb[i] then
+			return if pa[i] < pb[i] then -1 else 1
+		end
+	end
+	return 0
 end
 
 return Constants

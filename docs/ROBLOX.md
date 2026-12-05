@@ -10,7 +10,7 @@ KeyPanel lets players enter a key, and your game code asks `Authorization`.
 | `roblox/src/shared/` | `ReplicatedStorage.EncryptixShared` | Folder |
 | `shared/Constants.lua`, `shared/Messages.lua` | inside it | ModuleScript |
 | `roblox/src/server/init.server.lua` | `ServerScriptService.EncryptixServer` | **Script** |
-| `server/*.lua` (all others) | children of `EncryptixServer` | ModuleScript |
+| `server/*.lua` (all others, including `Games.lua`) | children of `EncryptixServer` | ModuleScript |
 | `roblox/src/client/init.client.lua` | `StarterPlayer.StarterPlayerScripts.EncryptixClient` | **LocalScript** |
 | `client/KeyPanel.lua`, `client/Theme.lua` | children of `EncryptixClient` | ModuleScript |
 
@@ -38,11 +38,33 @@ Dashboard for the experience.
 
 ## 2. Configure
 
-- `config/games.json` (backend): set `"universeId"` and `"name"` of your experience.
-- `roblox/src/server/Config.lua`: set the same UniverseId in `Games`, and `BackendUrl`.
+Your experience is entered in **one** file: `roblox/src/server/Games.lua`.
 
-Both must match. A server whose UniverseId is not in `Config.Games` blocks verification
-with "This experience is not registered".
+```lua
+local Games = {
+	{
+		Name = "My Roblox Experience",   -- shown in the KeyPanel
+		UniverseId = 1234567890,         -- your game.GameId, NOT the PlaceId
+		Enabled = true,                  -- false blocks verification
+		Version = "1.0.0",               -- minimum Encryptix version for this experience
+	},
+}
+
+return Games
+```
+
+- More experiences later: copy the `{ ... },` block. Every UniverseId only once.
+- Keep it plain data (no function calls or variables), because the backend reads the same
+  file as data. `PlaceId` fields are refused.
+- The Roblox server uses the copy inside your place (`EncryptixServer.Games`), the backend uses
+  the file in the repository. After a change, update both: with Rojo that happens
+  automatically, otherwise paste the file into the ModuleScript again.
+
+In `roblox/src/server/Config.lua` only set `BackendUrl`.
+
+A server whose UniverseId is not in `Games.lua` blocks verification with "This experience is
+not registered"; `Enabled = false` shows "disabled"; a `Version` higher than the code's
+`SYSTEM_VERSION` shows "outdated".
 
 ## 3. Allow HTTP
 

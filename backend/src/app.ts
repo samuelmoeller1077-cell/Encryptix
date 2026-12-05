@@ -4,7 +4,7 @@
 
 import { createServer, type Server } from "node:http";
 import type { EnvConfig } from "./config/env.ts";
-import { findGame, type GamesConfig } from "./config/games.ts";
+import { findGame, requiredVersion, type GamesConfig } from "./config/games.ts";
 import { pingDatabase, type Db } from "./db/database.ts";
 import { AppError, ErrorCode } from "./errors.ts";
 import {
@@ -97,7 +97,7 @@ export function createApp(deps: AppDeps): { server: Server; keys: KeyRepository;
         universeId: game.universeId,
         enabled: game.enabled,
         systemVersion: cfg.system.version,
-        minimumSupportedVersion: cfg.system.minimumSupportedVersion,
+        minimumSupportedVersion: requiredVersion(cfg, game),
         environment: env.environment,
       });
     }),
@@ -134,8 +134,12 @@ export function createApp(deps: AppDeps): { server: Server; keys: KeyRepository;
       if (body.stats !== undefined) {
         if (typeof body.stats !== "object" || body.stats === null) throw new AppError(ErrorCode.INVALID_REQUEST, '"stats" must be an object');
         const s = body.stats as Record<string, unknown>;
-        v.noExtraFields(s, ["verifySuccess", "verifyFailed", "backendErrors"]);
-        stats = { verifySuccess: v.counter(s, "verifySuccess"), verifyFailed: v.counter(s, "verifyFailed"), backendErrors: v.counter(s, "backendErrors") };
+        v.noExtraFields(s, ["verifyRequests", "verifySuccess", "verifyFailed", "backendErrors"]);
+        const verifySuccess = v.counter(s, "verifySuccess");
+        const verifyFailed = v.counter(s, "verifyFailed");
+        // verifyRequests is optional (servers on 1.0.0 do not send it)
+        const verifyRequests = s.verifyRequests === undefined ? verifySuccess + verifyFailed : v.counter(s, "verifyRequests");
+        stats = { verifyRequests, verifySuccess, verifyFailed, backendErrors: v.counter(s, "backendErrors") };
       }
       tracking.reportSession({
         serverId: v.string(body, "serverId", { max: 64, pattern: /^[A-Za-z0-9-]+$/ }),

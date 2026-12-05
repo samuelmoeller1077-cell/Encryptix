@@ -9,12 +9,7 @@ return {
 	-- Development: http://localhost:8787 (Studio)  |  Live servers need a public HTTPS URL.
 	BackendUrl = "http://localhost:8787",
 
-	-- Supported experiences, identified ONLY by UniverseId (game.GameId).
-	-- Find it with print(game.GameId) in Studio or in the Creator Hub URL.
-	-- 0 is a placeholder and never matches.
-	Games = {
-		{ name = "My Roblox Experience", universeId = 0 },
-	},
+	-- Supported experiences are NOT listed here: see Games.lua (the shared game registry).
 
 	-- Name of the experience secret that holds the backend API_KEY
 	-- (Creator Hub > your experience > Secrets).

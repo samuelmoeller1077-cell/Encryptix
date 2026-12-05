@@ -4,6 +4,14 @@ All notable changes to Encryptix are documented here.
 Format: `## [version] - YYYY-MM-DD`, newest first. The backend reads this file
 and returns the latest entries from `GET /v1/version`.
 
+## [1.1.0] - 2026-12-05
+
+- Game registry `roblox/src/server/Games.lua`: the single list of supported experiences (Name, UniverseId, Enabled, Version). Used by the Roblox server and read as plain data by the backend (never executed). Duplicate UniverseIds, PlaceId fields and unknown fields are refused.
+- Per-game `Version`: an experience can require a newer Encryptix version than the system minimum.
+- `config/games.json` replaced by `config/system.json` (system version only); games moved to Games.lua. New backend settings `SYSTEM_CONFIG_PATH` and `GAMES_REGISTRY_PATH` (defaults work without changes).
+- Tracking counts verification requests per server (`verifyRequests`); 1.0.0 servers stay compatible.
+- Key CLI: default UniverseId is the first registered one that is not 0.
+
 ## [1.0.0] - 2026-12-05
 
 - First version of the Encryptix license system (V1)

@@ -27,8 +27,9 @@ later does not remove it from history.
 `MAJOR.MINOR.PATCH`: MAJOR for breaking changes (old Roblox servers stop working), MINOR for new
 features, PATCH for fixes.
 
-The version appears in three places, which must match for a release:
-1. `config/games.json` -> `system.version` (and `minimumSupportedVersion` when old servers must stop)
+The version appears in three places, which must match for a release (a test checks 1 and 2):
+1. `config/system.json` -> `version` (and `minimumSupportedVersion` when old servers must stop;
+   a single experience can require more with its `Version` in `Games.lua`)
 2. `roblox/src/shared/Constants.lua` -> `SYSTEM_VERSION`
 3. `CHANGELOG.md` -> new `## [x.y.z] - YYYY-MM-DD` section at the top
 

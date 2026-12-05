@@ -5,7 +5,7 @@ import { statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadDotEnv, readEnv, type EnvConfig } from "./config/env.ts";
-import { loadGamesConfig, type GamesConfig } from "./config/games.ts";
+import { buildGamesConfig, loadGameRegistry, loadSystemConfig, type GameEntry, type GamesConfig, type SystemInfo } from "./config/games.ts";
 import { openDatabase, type Db } from "./db/database.ts";
 import { loadChangelog, type ChangelogEntry } from "./version/versionService.ts";
 
@@ -30,6 +30,29 @@ export function watchedFile<T>(path: string, load: (p: string) => T, onError?: (
   };
 }
 
+/** Joins system.json and Games.lua; rebuilt only when one of them changed. */
+function combined(system: () => SystemInfo, registry: () => GameEntry[], onError?: (e: unknown) => void): () => GamesConfig {
+  let lastSystem: SystemInfo | undefined;
+  let lastGames: GameEntry[] | undefined;
+  let value = buildGamesConfig(system(), registry());
+  lastSystem = value.system;
+  lastGames = value.games;
+  return () => {
+    const s = system();
+    const g = registry();
+    if (s !== lastSystem || g !== lastGames) {
+      lastSystem = s;
+      lastGames = g;
+      try {
+        value = buildGamesConfig(s, g);
+      } catch (e) {
+        onError?.(e); // keep the last valid combination
+      }
+    }
+    return value;
+  };
+}
+
 export interface Runtime {
   env: EnvConfig;
   db: Db;
@@ -40,7 +63,9 @@ export interface Runtime {
 export function bootstrap(onConfigError?: (e: unknown) => void): Runtime {
   loadDotEnv(BACKEND_DIR);
   const env = readEnv(process.env, BACKEND_DIR);
-  const games = watchedFile(env.gamesConfigPath, loadGamesConfig, onConfigError);
+  const system = watchedFile(env.systemConfigPath, loadSystemConfig, onConfigError);
+  const registry = watchedFile(env.gamesRegistryPath, loadGameRegistry, onConfigError);
+  const games = combined(system, registry, onConfigError);
   const changelog = watchedFile(env.changelogPath, loadChangelog, onConfigError);
   const db = openDatabase(env.databasePath);
   return { env, db, games, changelog };

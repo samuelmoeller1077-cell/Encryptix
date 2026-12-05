@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { DISABLED_UNIVERSE, startTestServer, UNIVERSE, verifyBody, type TestServer } from "./helpers.ts";
+import { DISABLED_UNIVERSE, startTestServer, UNIVERSE, VERSIONED_UNIVERSE, verifyBody, type TestServer } from "./helpers.ts";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -142,6 +142,17 @@ describe("license verification", () => {
     assert.equal(r.body.error.minimumSupported, "1.0.0");
   });
 
+  test("12b. a game's own Version raises the minimum for that game only", async () => {
+    const old = await s.post("/v1/licenses/verify", verifyBody(newKey("24h", { universeId: VERSIONED_UNIVERSE }), VERSIONED_UNIVERSE, "1.1.0"));
+    assert.equal(old.body.error.code, "OUTDATED_VERSION");
+    assert.equal(old.body.error.minimumSupported, "1.2.0");
+    const ok = await s.post("/v1/licenses/verify", verifyBody(newKey("24h", { universeId: VERSIONED_UNIVERSE }), VERSIONED_UNIVERSE, "1.2.0"));
+    assert.equal(ok.status, 200);
+    const other = await s.post("/v1/licenses/verify", verifyBody(newKey(), UNIVERSE, "1.1.0"));
+    assert.equal(other.status, 200, "other games keep the system minimum");
+    assert.equal((await s.get(`/v1/games/${VERSIONED_UNIVERSE}`)).body.data.minimumSupportedVersion, "1.2.0");
+  });
+
   test("status re-check returns the license without the key", async () => {
     const key = newKey("7d");
     const v = await s.post("/v1/licenses/verify", verifyBody(key));
@@ -255,12 +266,17 @@ describe("public endpoints", () => {
   test("session tracking start / heartbeat / end", async () => {
     const base = { serverId: "a1b2c3d4-0000-1111-2222-333344445555", universeId: UNIVERSE, systemVersion: "1.2.0" };
     assert.equal((await s.post("/v1/tracking/sessions", { ...base, event: "start" })).status, 200);
-    const stats = { verifySuccess: 3, verifyFailed: 1, backendErrors: 2 };
+    const stats = { verifyRequests: 4, verifySuccess: 3, verifyFailed: 1, backendErrors: 2 };
     assert.equal((await s.post("/v1/tracking/sessions", { ...base, event: "end", stats })).status, 200);
     const st = s.app.tracking.stats(UNIVERSE);
     assert.equal(st.sessions.total, 1);
     assert.equal(st.sessions.open, 0);
     assert.equal(st.sessions.reportedBackendErrors, 2);
+    assert.equal(st.sessions.reportedRequests, 4);
+    // servers on 1.0.0 do not send verifyRequests: it is derived from success + failed
+    const legacy = { ...base, serverId: "legacy-server", event: "start" };
+    await s.post("/v1/tracking/sessions", { ...legacy, stats: { verifySuccess: 2, verifyFailed: 1, backendErrors: 0 } });
+    assert.equal(s.app.tracking.stats(UNIVERSE).sessions.reportedRequests, 7);
     const bad = await s.post("/v1/tracking/sessions", { ...base, event: "start", userName: "x" });
     assert.equal(bad.body.error.code, "INVALID_REQUEST");
     const noAuth = await s.post("/v1/tracking/sessions", { ...base, event: "start" }, { auth: null });

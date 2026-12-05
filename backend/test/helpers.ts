@@ -4,13 +4,15 @@
 import type { AddressInfo } from "node:net";
 import { createApp } from "../src/app.ts";
 import type { EnvConfig, Environment } from "../src/config/env.ts";
-import { parseGamesConfig, type GamesConfig } from "../src/config/games.ts";
+import { buildGamesConfig, parseGameRegistry, parseSystemConfig, type GamesConfig } from "../src/config/games.ts";
 import { openDatabase } from "../src/db/database.ts";
 import { silentLogger } from "../src/logging/logger.ts";
 import { parseChangelog } from "../src/version/versionService.ts";
 
 export const UNIVERSE = 5_550_001;
 export const DISABLED_UNIVERSE = 5_550_002;
+/** Registered with Version "1.2.0": servers below 1.2.0 are outdated for this experience only. */
+export const VERSIONED_UNIVERSE = 5_550_003;
 export const API_KEY = "test-api-key-0123456789-abcdefghijklmnop";
 
 export interface TestServer {
@@ -34,18 +36,21 @@ export async function startTestServer(opts: { environment?: Environment; verifyM
     databasePath: ":memory:",
     logFile: null,
     logLevel: "error",
-    gamesConfigPath: "",
+    systemConfigPath: "",
+    gamesRegistryPath: "",
     changelogPath: "",
     rateLimit: { windowMs: 60_000, verifyMax: opts.verifyMax ?? 1000, generalMax: 1000 },
     trustProxy: false,
   };
-  const games = parseGamesConfig({
-    system: { name: "Encryptix", version: "1.2.0", minimumSupportedVersion: opts.minimumVersion ?? "1.0.0", status: "operational" },
-    games: [
-      { id: "main", name: "Test Experience", universeId: UNIVERSE, enabled: true },
-      { id: "off", name: "Disabled Experience", universeId: DISABLED_UNIVERSE, enabled: false },
-    ],
-  });
+  // same shape as the value returned by Games.lua
+  const games = buildGamesConfig(
+    parseSystemConfig({ name: "Encryptix", version: "1.2.0", minimumSupportedVersion: opts.minimumVersion ?? "1.0.0", status: "operational" }),
+    parseGameRegistry([
+      { Name: "Test Experience", UniverseId: UNIVERSE, Enabled: true, Version: "1.0.0" },
+      { Name: "Disabled Experience", UniverseId: DISABLED_UNIVERSE, Enabled: false, Version: "1.0.0" },
+      { Name: "Versioned Experience", UniverseId: VERSIONED_UNIVERSE, Enabled: true, Version: "1.2.0" },
+    ]),
+  );
   const changelog = parseChangelog("## [1.2.0] - 2026-12-05\n- newest\n## [1.0.0] - 2026-11-01\n- first\n");
   const clock = { now: Date.UTC(2026, 11, 5, 12, 0, 0) };
   const db = openDatabase(":memory:");

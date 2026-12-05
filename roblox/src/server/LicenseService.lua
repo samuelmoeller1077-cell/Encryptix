@@ -153,6 +153,7 @@ function LicenseService.submit(player: Player, rawKey: any): SubmitResult
 
 	t.busy = true
 	Authorization._set(player, State.Verifying, nil, nil)
+	Tracking.request()
 	local ok, data = BackendClient.request("POST", "/v1/licenses/verify", {
 		key = key,
 		universeId = GameGuard.universeId(),

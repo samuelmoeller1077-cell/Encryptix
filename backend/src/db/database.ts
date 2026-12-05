@@ -47,6 +47,8 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (server_id, universe_id)
   );
   `,
+  // 2: tracking counts verification requests per server
+  `ALTER TABLE game_sessions ADD COLUMN verify_requests INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 export type Db = DatabaseSync;

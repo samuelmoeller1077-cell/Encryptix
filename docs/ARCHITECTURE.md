@@ -8,7 +8,9 @@ roblox/src/shared/        Constants (version, remote names, key format), Message
 roblox/src/server/        Config, GameGuard, Secrets, BackendClient, ServerStatus,
                           LicenseService, Authorization, Tracking, init.server.lua
 backend/src/              HTTP API, license logic, key storage, tracking, versioning, logging
-config/games.json         Which UniverseIds are registered and enabled; version rules
+roblox/src/server/Games.lua  Game registry: UniverseId, name, enabled, minimum version per game
+                          (required by the Roblox server, read as plain data by the backend)
+config/system.json        System version, minimum supported version, status
 ```
 
 ### Why the client decides nothing
@@ -20,7 +22,7 @@ sees, and stores the result in `Authorization`. Game code checks `Authorization`
 ## A verification, step by step
 
 1. **Server startup** (`ServerStatus`): `GameGuard` checks that `game.GameId` is listed in
-   `Config.Games`. Then `GET /v1/games/:universeId` and `GET /v1/version` confirm that the
+   `Games.lua` and that the entry is enabled and allows this version. Then `GET /v1/games/:universeId` and `GET /v1/version` confirm that the
    backend knows the experience, that it is enabled and that this server's version is
    supported. Result: `ready`, `blocked` (with a code) or `unavailable` (retried every 30 s).
 2. **Player opens the panel**: the client calls `GetPanelInfo` (game name, version, TEST
@@ -32,7 +34,8 @@ sees, and stores the result in `Authorization`. Game code checks `Authorization`
    and `Authorization: Bearer <API key>`.
 6. **Backend checks** (`licenseService.ts`), in this order:
    1. experience registered (`WRONG_UNIVERSE`), enabled (`GAME_DISABLED`)
-   2. system version supported (`OUTDATED_VERSION`)
+   2. system version supported: at least `minimumSupportedVersion` and at least the game's
+      `Version` from Games.lua (`OUTDATED_VERSION`)
    3. key exists (`INVALID_KEY`, also for malformed keys)
    4. revoked (`KEY_REVOKED`)
    5. environment: development keys are refused in production (`DEV_KEY_IN_PRODUCTION`),
@@ -59,6 +62,18 @@ sees, and stores the result in `Authorization`. Game code checks `Authorization`
 | Fake success on errors | Backend errors return error codes (`SERVICE_UNAVAILABLE`, `INTERNAL_ERROR`), never success |
 | Remote code execution | Version checks only report; nothing is downloaded or executed |
 | Personal data | Tracking stores counters per UniverseId/server only, no user IDs or names |
+
+## Game registry (Games.lua)
+
+One Lua file lists every supported experience. The Roblox server `require`s it; the backend
+reads the same file with a small data parser (`backend/src/config/luaTable.ts`) that accepts
+only strings, numbers, booleans and tables and **never executes** anything. Both sides check:
+UniverseId is a whole number and unique, `PlaceId` is refused, unknown fields are refused,
+`Version` looks like `1.2.3`. `0` is the placeholder and never matches. The backend reloads
+the file when it changes and keeps the last valid version if the new one is broken.
+
+The registry is kept apart from the database: it is configuration under version control,
+the database holds keys and tracking.
 
 ## Database (SQLite)
 

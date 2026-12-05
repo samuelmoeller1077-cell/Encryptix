@@ -3,12 +3,12 @@
 // trusts what it stores itself.
 
 import type { Environment } from "../config/env.ts";
-import { findGame, type GamesConfig } from "../config/games.ts";
+import { findGame, requiredVersion, type GamesConfig } from "../config/games.ts";
 import { AppError, ErrorCode } from "../errors.ts";
 import { normalizeKey } from "../keys/keyFormat.ts";
 import type { KeyRepository, LicenseKeyRecord } from "../keys/keyRepository.ts";
 import type { TrackingRepository } from "../tracking/trackingRepository.ts";
-import { isCompatible } from "../version/versionService.ts";
+import { compareVersions, isValidVersion } from "../version/semver.ts";
 
 export interface LicenseView {
   licenseId: string;
@@ -46,8 +46,9 @@ export class LicenseService {
     const game = findGame(cfg, universeId);
     if (!game) throw new AppError(ErrorCode.WRONG_UNIVERSE, "This experience is not registered with Encryptix.");
     if (!game.enabled) throw new AppError(ErrorCode.GAME_DISABLED);
-    if (!isCompatible(cfg.system, systemVersion)) {
-      throw new AppError(ErrorCode.OUTDATED_VERSION, undefined, { minimumSupported: cfg.system.minimumSupportedVersion });
+    const minimum = requiredVersion(cfg, game);
+    if (!isValidVersion(systemVersion) || compareVersions(systemVersion, minimum) < 0) {
+      throw new AppError(ErrorCode.OUTDATED_VERSION, undefined, { minimumSupported: minimum });
     }
   }
 

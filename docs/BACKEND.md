@@ -26,7 +26,8 @@ values. It never overwrites an existing `.env`. `npm install` is not needed.
 | `KEY_HASH_SECRET` | Secret for hashing keys. Changing it makes all keys invalid | random |
 | `DATABASE_PATH` | SQLite file | `./data/encryptix.db` |
 | `LOG_FILE` / `LOG_LEVEL` | JSON-lines log file, `debug`/`info`/`warn`/`error` | `./logs/backend.log` / `info` |
-| `GAMES_CONFIG_PATH` | Experience list | `../config/games.json` |
+| `SYSTEM_CONFIG_PATH` | System version file | `../config/system.json` |
+| `GAMES_REGISTRY_PATH` | Game registry | `../roblox/src/server/Games.lua` |
 | `CHANGELOG_PATH` | Changelog for version info | `../CHANGELOG.md` |
 | `RATE_LIMIT_WINDOW_MS` | Rate limit window | `60000` |
 | `RATE_LIMIT_VERIFY_MAX` / `RATE_LIMIT_GENERAL_MAX` | Requests per window per IP | `30` / `120` |
@@ -35,7 +36,7 @@ values. It never overwrites an existing `.env`. `npm install` is not needed.
 The server refuses to start if a secret is missing, shorter than 32 characters, still the
 placeholder, or if both secrets are equal.
 
-`config/games.json` is re-read automatically when the file changes (no restart needed).
+`config/system.json` and `Games.lua` are re-read automatically when they change (no restart needed).
 If the new file is invalid, the last valid version stays active and an error is logged.
 
 ## Start / stop
@@ -72,12 +73,13 @@ Current and minimum version, last changelog entries; with `clientVersion` also
 `compatible` and `updateAvailable`.
 
 ### `GET /v1/games/:universeId`
-`{ universeId, name, enabled }` or `404 NOT_FOUND`.
+`{ name, universeId, enabled, systemVersion, minimumSupportedVersion, environment }` or `404 NOT_FOUND`.
+`minimumSupportedVersion` is the minimum for this experience (system minimum or the game's `Version`).
 
 ### `POST /v1/licenses/verify` *auth*
 Body (no other fields allowed, so for example `placeId` is rejected):
 ```json
-{ "key": "ENX-DEV-XXXXX-XXXXX-XXXXX-XXXXX", "universeId": 123456789, "systemVersion": "1.0.0" }
+{ "key": "ENX-DEV-XXXXX-XXXXX-XXXXX-XXXXX", "universeId": 123456789, "systemVersion": "1.1.0" }
 ```
 Success: `{ licenseId, keyType, environment, activatedAt, expiresAt, expiresInSeconds, recheckAfterSeconds }`
 (`expiresAt`/`expiresInSeconds` are `null` for lifetime keys). The key itself is never returned.
@@ -87,8 +89,8 @@ Re-checks a license by its id. Same success data and error codes as verify.
 
 ### `POST /v1/tracking/sessions` *auth*
 ```json
-{ "serverId": "...", "universeId": 123, "systemVersion": "1.0.0", "event": "start|heartbeat|end",
-  "stats": { "verificationsSucceeded": 0, "verificationsFailed": 0, "errors": 0 } }
+{ "serverId": "...", "universeId": 123, "systemVersion": "1.1.0", "event": "start|heartbeat|end",
+  "stats": { "verifyRequests": 0, "verifySuccess": 0, "verifyFailed": 0, "backendErrors": 0 } }
 ```
 
 ## Error codes
@@ -105,8 +107,8 @@ Re-checks a license by its id. Same success data and error codes as verify.
 | `DEV_KEY_IN_PRODUCTION` | 403 | Development key used on a production backend |
 | `ENVIRONMENT_MISMATCH` | 403 | Key belongs to another environment |
 | `WRONG_UNIVERSE` | 403 | Experience not registered, or key bound to another UniverseId |
-| `GAME_DISABLED` | 403 | Experience disabled in `games.json` |
-| `OUTDATED_VERSION` | 426 | Roblox server version below `minimumSupportedVersion` |
+| `GAME_DISABLED` | 403 | `Enabled = false` in `Games.lua` |
+| `OUTDATED_VERSION` | 426 | Roblox server version below `minimumSupportedVersion` or below the game's `Version` |
 | `RATE_LIMITED` | 429 | Too many requests; `retryAfterSeconds` + `Retry-After` header |
 | `SERVICE_UNAVAILABLE` | 503 | Database not available |
 | `INTERNAL_ERROR` | 500 | Unexpected error (details only in the log) |
