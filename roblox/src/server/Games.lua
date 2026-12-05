@@ -23,8 +23,8 @@
 
 local Games = {
 	{
-		Name = "My Roblox Experience",
-		UniverseId = 0, -- replace with your experience's UniverseId
+		Name = "The Forge",
+		UniverseId = 7671049560, -- replace with your experience's UniverseId
 		Enabled = true,
 		Version = "1.0.0",
 	},
