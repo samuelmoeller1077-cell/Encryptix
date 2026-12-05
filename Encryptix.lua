@@ -40,7 +40,7 @@ local VERSION = "5.0.0"
 
 local CONFIG = {
 	-- Raw-Link zu Library.lua in deinem GitHub-Repo (siehe Anleitung)
-	LibraryUrl = "https://raw.githubusercontent.com/Samuel/Encryptix/main/Library.lua",
+	LibraryUrl = "https://raw.githubusercontent.com/samuelmoeller1077-cell/Encryptix/refs/heads/main/Library.lua",
 	-- Logo: Bild bei Roblox als Decal hochladen und die Image-ID eintragen, z.B. "rbxassetid://1234567890"
 	LogoImage = "",
 	ToolRemote = "ReplicatedStorage.Shared.Packages.Knit.Services.ToolService.RF.ToolActivated",
