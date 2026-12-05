@@ -1,0 +1,127 @@
+# Backend
+
+TypeScript on Node.js 23.6+ with no npm dependencies. Node runs the `.ts` files directly
+(type stripping), stores data in SQLite (`node:sqlite`) and tests with `node:test`.
+
+## Install
+
+1. Install Node.js 23.6 or newer (check with `node --version`).
+2. In a terminal:
+
+```powershell
+cd backend
+npm run setup
+```
+
+`setup` copies `.env.example` to `.env` and fills `API_KEY` and `KEY_HASH_SECRET` with random
+values. It never overwrites an existing `.env`. `npm install` is not needed.
+
+## Configuration (`backend/.env`)
+
+| Variable | Meaning | Default |
+| --- | --- | --- |
+| `ENCRYPTIX_ENV` | `development` or `production`. Dev keys only work in development | `development` |
+| `HOST` / `PORT` | Listen address | `127.0.0.1` / `8787` |
+| `API_KEY` | Bearer token the Roblox server sends. 32+ characters | random |
+| `KEY_HASH_SECRET` | Secret for hashing keys. Changing it makes all keys invalid | random |
+| `DATABASE_PATH` | SQLite file | `./data/encryptix.db` |
+| `LOG_FILE` / `LOG_LEVEL` | JSON-lines log file, `debug`/`info`/`warn`/`error` | `./logs/backend.log` / `info` |
+| `GAMES_CONFIG_PATH` | Experience list | `../config/games.json` |
+| `CHANGELOG_PATH` | Changelog for version info | `../CHANGELOG.md` |
+| `RATE_LIMIT_WINDOW_MS` | Rate limit window | `60000` |
+| `RATE_LIMIT_VERIFY_MAX` / `RATE_LIMIT_GENERAL_MAX` | Requests per window per IP | `30` / `120` |
+| `TRUST_PROXY` | `true` only behind a reverse proxy/tunnel (uses `X-Forwarded-For`) | `false` |
+
+The server refuses to start if a secret is missing, shorter than 32 characters, still the
+placeholder, or if both secrets are equal.
+
+`config/games.json` is re-read automatically when the file changes (no restart needed).
+If the new file is invalid, the last valid version stays active and an error is logged.
+
+## Start / stop
+
+```powershell
+npm start        # normal
+npm run dev      # restarts on code changes
+```
+
+Stop with `Ctrl+C`; the server finishes open requests and closes the database. If port 8787
+is in use, the server says so and exits; change `PORT` or stop the other program.
+
+Check that it runs: open `http://127.0.0.1:8787/v1/health` in a browser.
+
+## Response format
+
+Every response is JSON with a `requestId` (also in the `X-Request-Id` header and the log):
+
+```json
+{ "ok": true, "data": { ... }, "requestId": "..." }
+{ "ok": false, "error": { "code": "KEY_EXPIRED", "message": "..." }, "requestId": "..." }
+```
+
+## Endpoints
+
+Endpoints marked *auth* need `Authorization: Bearer <API_KEY>`.
+
+### `GET /v1/health`
+`200 { status: "ok", environment, version, uptimeSeconds }`, or `503 SERVICE_UNAVAILABLE`
+if the database does not answer.
+
+### `GET /v1/version?clientVersion=1.0.0`
+Current and minimum version, last changelog entries; with `clientVersion` also
+`compatible` and `updateAvailable`.
+
+### `GET /v1/games/:universeId`
+`{ universeId, name, enabled }` or `404 NOT_FOUND`.
+
+### `POST /v1/licenses/verify` *auth*
+Body (no other fields allowed, so for example `placeId` is rejected):
+```json
+{ "key": "ENX-DEV-XXXXX-XXXXX-XXXXX-XXXXX", "universeId": 123456789, "systemVersion": "1.0.0" }
+```
+Success: `{ licenseId, keyType, environment, activatedAt, expiresAt, expiresInSeconds, recheckAfterSeconds }`
+(`expiresAt`/`expiresInSeconds` are `null` for lifetime keys). The key itself is never returned.
+
+### `GET /v1/licenses/:licenseId/status?universeId=&systemVersion=` *auth*
+Re-checks a license by its id. Same success data and error codes as verify.
+
+### `POST /v1/tracking/sessions` *auth*
+```json
+{ "serverId": "...", "universeId": 123, "systemVersion": "1.0.0", "event": "start|heartbeat|end",
+  "stats": { "verificationsSucceeded": 0, "verificationsFailed": 0, "errors": 0 } }
+```
+
+## Error codes
+
+| Code | HTTP | Meaning |
+| --- | --- | --- |
+| `INVALID_REQUEST` | 400 | Missing/wrong fields, unknown fields, bad JSON |
+| `UNAUTHORIZED` | 401 | Missing or wrong API key |
+| `NOT_FOUND` | 404 | Unknown route, experience or license |
+| `PAYLOAD_TOO_LARGE` | 413 | Body over 8 KB |
+| `INVALID_KEY` | 403 | Key does not exist |
+| `KEY_EXPIRED` | 403 | Key expired |
+| `KEY_REVOKED` | 403 | Key revoked |
+| `DEV_KEY_IN_PRODUCTION` | 403 | Development key used on a production backend |
+| `ENVIRONMENT_MISMATCH` | 403 | Key belongs to another environment |
+| `WRONG_UNIVERSE` | 403 | Experience not registered, or key bound to another UniverseId |
+| `GAME_DISABLED` | 403 | Experience disabled in `games.json` |
+| `OUTDATED_VERSION` | 426 | Roblox server version below `minimumSupportedVersion` |
+| `RATE_LIMITED` | 429 | Too many requests; `retryAfterSeconds` + `Retry-After` header |
+| `SERVICE_UNAVAILABLE` | 503 | Database not available |
+| `INTERNAL_ERROR` | 500 | Unexpected error (details only in the log) |
+
+## Logs
+
+One JSON object per line in the console and in `LOG_FILE`: time, level, request id, method,
+path, status, duration, error code. Fields named like secrets and anything that looks like a
+license key are replaced with `[redacted]`.
+
+## Making it reachable from Roblox
+
+- **Studio**: see [ROBLOX.md](ROBLOX.md#studio-and-localhost). Whether `http://localhost` works
+  depends on Studio; if not, use a tunnel (for example Cloudflare Tunnel or ngrok) with HTTPS.
+- **Live servers** run in Roblox data centers and cannot reach your PC's localhost. You need a
+  host with public HTTPS (a VPS or platform with persistent disk for SQLite) and
+  `ENCRYPTIX_ENV=production`, `HOST=0.0.0.0` (or behind a reverse proxy with `TRUST_PROXY=true`).
+  See the production checklist in [RELEASES.md](RELEASES.md).

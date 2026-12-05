@@ -1,0 +1,75 @@
+# Architecture
+
+## Parts
+
+```
+roblox/src/client/        KeyPanel UI + controller (shows things, decides nothing)
+roblox/src/shared/        Constants (version, remote names, key format), Messages (player texts)
+roblox/src/server/        Config, GameGuard, Secrets, BackendClient, ServerStatus,
+                          LicenseService, Authorization, Tracking, init.server.lua
+backend/src/              HTTP API, license logic, key storage, tracking, versioning, logging
+config/games.json         Which UniverseIds are registered and enabled; version rules
+```
+
+### Why the client decides nothing
+
+Anything on the client can be changed by an exploiter. The client only sends a string to
+the server. The server validates it, asks the backend with a secret API key the client never
+sees, and stores the result in `Authorization`. Game code checks `Authorization` on the server.
+
+## A verification, step by step
+
+1. **Server startup** (`ServerStatus`): `GameGuard` checks that `game.GameId` is listed in
+   `Config.Games`. Then `GET /v1/games/:universeId` and `GET /v1/version` confirm that the
+   backend knows the experience, that it is enabled and that this server's version is
+   supported. Result: `ready`, `blocked` (with a code) or `unavailable` (retried every 30 s).
+2. **Player opens the panel**: the client calls `GetPanelInfo` (game name, version, TEST
+   MODE, server status, current state).
+3. **Player submits a key**: client checks the format and sends it with `SubmitKey`.
+4. **Server checks** (`LicenseService.submit`), in this order: already authorized, already
+   verifying, failure lockout, submit cooldown, key format, server blocked.
+5. **Backend request**: `POST /v1/licenses/verify` with `key`, `universeId`, `systemVersion`
+   and `Authorization: Bearer <API key>`.
+6. **Backend checks** (`licenseService.ts`), in this order:
+   1. experience registered (`WRONG_UNIVERSE`), enabled (`GAME_DISABLED`)
+   2. system version supported (`OUTDATED_VERSION`)
+   3. key exists (`INVALID_KEY`, also for malformed keys)
+   4. revoked (`KEY_REVOKED`)
+   5. environment: development keys are refused in production (`DEV_KEY_IN_PRODUCTION`),
+      other mismatches `ENVIRONMENT_MISMATCH`
+   6. key bound to a different UniverseId (`WRONG_UNIVERSE`)
+   7. expired (`KEY_EXPIRED`)
+   8. first use: timed keys are activated now (their timer starts here, atomically)
+7. **Result**: `Authorization` is set to `authorized` (or `denied` with the code), the client
+   gets a safe result and shows success or the error message.
+8. **Re-check**: before `recheckAfterSeconds` (at most 15 min, never past expiry) the server
+   calls `GET /v1/licenses/:licenseId/status`. Expired or revoked keys end access and the
+   panel reappears. If the backend is down, access continues until the local expiry time.
+
+## Security model
+
+| Threat | Protection |
+| --- | --- |
+| Client fakes authorization | Only the server sets state; game code checks on the server |
+| API key leaks to clients | Key lives in the Roblox secret store (or ServerStorage in Studio only) |
+| Database leak exposes keys | Keys stored as HMAC-SHA256 hashes with a server-side secret; plaintext shown once |
+| Key guessing | Large key space (20 random symbols), per-player cooldown and lockout, backend rate limit per IP |
+| Key shared to other games | Key can be bound to one UniverseId; unregistered UniverseIds are refused |
+| Dev keys in production | Refused when `ENCRYPTIX_ENV=production`; CLI refuses to run outside development |
+| Fake success on errors | Backend errors return error codes (`SERVICE_UNAVAILABLE`, `INTERNAL_ERROR`), never success |
+| Remote code execution | Version checks only report; nothing is downloaded or executed |
+| Personal data | Tracking stores counters per UniverseId/server only, no user IDs or names |
+
+## Database (SQLite)
+
+- `license_keys`: hash, preview (`ENX-DEV-ABCD…WXYZ`), type, environment, optional UniverseId,
+  status, source (`cli`, later `website`/`discord`), note, timestamps, revoke reason.
+- `verification_events`: time, UniverseId, result code (no key, no player).
+- `game_sessions`: per server: start, last heartbeat, counters.
+
+Migrations are versioned in `backend/src/db/database.ts`.
+
+## Ready for V2
+
+The `source` column, the reusable `KeyRepository` and the shared `licenseService` are where a
+website or Discord bot would plug in later. Nothing for them is implemented in V1.

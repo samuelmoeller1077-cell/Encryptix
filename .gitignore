@@ -1,0 +1,27 @@
+# Secrets: never commit
+.env
+.env.*
+!.env.example
+**/EncryptixLocalSecrets*.lua
+
+# Runtime data
+backend/data/
+backend/logs/
+*.db
+*.db-shm
+*.db-wal
+*.log
+
+# Dependencies / builds
+node_modules/
+*.rbxl
+*.rbxlx
+*.rbxl.lock
+*.rbxlx.lock
+sourcemap.json
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

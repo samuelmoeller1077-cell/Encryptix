@@ -1,0 +1,18 @@
+{
+  "name": "encryptix-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Encryptix license backend (V1)",
+  "type": "module",
+  "engines": {
+    "node": ">=23.6.0"
+  },
+  "scripts": {
+    "start": "node src/server.ts",
+    "dev": "node --watch src/server.ts",
+    "setup": "node src/cli/setup.ts",
+    "keys": "node src/cli/keys.ts",
+    "test": "node --test --test-concurrency=1 \"test/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit"
+  }
+}

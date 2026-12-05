@@ -1,0 +1,86 @@
+# Testing
+
+## Automated backend tests
+
+```powershell
+cd backend
+npm test
+```
+
+The tests start the real HTTP server on a random port with an in-memory database and a
+controllable clock, so nothing touches your `data/` folder. They cover:
+
+| # | Case | Expected |
+| --- | --- | --- |
+| 1 | Valid development key | accepted, activated, expiry returned |
+| 2 | Invalid key | `INVALID_KEY` |
+| 3 | Expired key (created expired, and after its duration) | `KEY_EXPIRED` |
+| 4 | Revoked key (verify and status re-check) | `KEY_REVOKED` |
+| 5 | Development key on a production backend | `DEV_KEY_IN_PRODUCTION` |
+| 6 | Key bound to another UniverseId / unregistered UniverseId | `WRONG_UNIVERSE` |
+| 7 | Database unavailable | `SERVICE_UNAVAILABLE`, no success |
+| 8 | Too many requests | `RATE_LIMITED` + `Retry-After` |
+| 9 | Invalid requests (missing fields, wrong types, extra fields such as `placeId`, bad JSON) | `INVALID_REQUEST` |
+| 10 | Simultaneous verifications of one key | all succeed, activated exactly once |
+| 11 | Disabled experience | `GAME_DISABLED` |
+| 12 | Outdated system version | `OUTDATED_VERSION` |
+
+Plus: wrong/missing API key, status endpoint, health, game config, version info, tracking,
+and unit tests for key format, hashing, semver, changelog parsing, config validation and
+log redaction.
+
+Optional type check (needs TypeScript installed): `npx -p typescript tsc --noEmit -p backend`.
+
+## Roblox Studio checklist
+
+Preparation: backend running (`npm start`), UniverseId set in `games.json` and `Config.lua`,
+HTTP allowed, `EncryptixLocalSecrets` in ServerStorage, a few keys generated:
+
+```powershell
+npm run keys -- generate --type 1h
+npm run keys -- generate --type lifetime
+npm run keys -- generate --type 24h --expired
+npm run keys -- generate --type 7d --universe 1
+```
+
+Press **Play** and tick each item.
+
+**Startup**
+- [ ] Output shows `[Encryptix] v1.0.0 server started (UniverseId ...)` with your id
+- [ ] Panel appears centered, blue, with TEST MODE badge and `v1.0.0 development`
+- [ ] No red errors in Output
+
+**Panel**
+- [ ] Panel can be dragged by the header and stays on screen
+- [ ] In the Device emulator (phone) the panel scales down and stays usable
+- [ ] Input field highlights when focused; Enter submits
+
+**Keys**
+- [ ] Empty / `abc` -> "invalid format" message, no request in backend log
+- [ ] Unknown well-formed key -> "This key is not valid"
+- [ ] 1h key in lowercase with spaces -> accepted, shows "1-hour license verified. Expires in 59m", panel closes
+- [ ] Lifetime key (new Play session) -> "never expires"
+- [ ] Expired key -> "This key has expired"
+- [ ] Key bound to universe 1 -> wrong experience message
+- [ ] Revoke the active key with the CLI while playing -> within 15 min the panel returns with "revoked"
+- [ ] Clicking Verify repeatedly while loading sends only one request
+- [ ] 5 wrong keys within a minute -> "Try again in Ns" countdown, button locked
+
+**Server problems**
+- [ ] Stop the backend, submit a key -> "license server not reachable" warning, retry possible
+- [ ] Wrong `ApiKey` in EncryptixLocalSecrets -> panel locked, Output shows `UNAUTHORIZED`
+- [ ] Remove EncryptixLocalSecrets -> panel locked, Output shows `CONFIG_ERROR`
+- [ ] `"enabled": false` in games.json (backend reloads automatically), new Play -> locked "disabled"
+- [ ] `minimumSupportedVersion` `"2.0.0"`, new Play -> locked "outdated"
+- [ ] UniverseId in Config.lua changed to 0 -> locked "not registered"
+- [ ] HTTP Requests off -> panel locked, Output shows `HTTP_DISABLED`
+
+**Authorization**
+- [ ] A test script using `Authorization.waitForAuthorization` continues only after verifying
+- [ ] A guarded RemoteEvent ignores calls before verifying, works after
+- [ ] After respawn (reset character) the panel does not reappear
+
+**Tracking**
+- [ ] `npm run keys -- stats` shows the verification counts of the session
+
+Reset everything afterwards (`enabled: true`, minimum `1.0.0`, correct UniverseId).

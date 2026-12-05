@@ -1,0 +1,23 @@
+{
+  "name": "Encryptix",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "EncryptixShared": {
+        "$path": "src/shared"
+      }
+    },
+    "ServerScriptService": {
+      "EncryptixServer": {
+        "$path": "src/server"
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "EncryptixClient": {
+          "$path": "src/client"
+        }
+      }
+    }
+  }
+}

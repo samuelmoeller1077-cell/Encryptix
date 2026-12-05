@@ -1,0 +1,16 @@
+{
+  "system": {
+    "name": "Encryptix",
+    "version": "1.0.0",
+    "minimumSupportedVersion": "1.0.0",
+    "status": "operational"
+  },
+  "games": [
+    {
+      "id": "main",
+      "name": "My Roblox Experience",
+      "universeId": 0,
+      "enabled": true
+    }
+  ]
+}

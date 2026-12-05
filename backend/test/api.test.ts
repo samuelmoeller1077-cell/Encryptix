@@ -1,0 +1,269 @@
+// End-to-end API tests: the 12 required cases plus the other endpoints.
+
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
+import { DISABLED_UNIVERSE, startTestServer, UNIVERSE, verifyBody, type TestServer } from "./helpers.ts";
+
+const HOUR = 60 * 60 * 1000;
+
+describe("license verification", () => {
+  let s: TestServer;
+  before(async () => (s = await startTestServer()));
+  after(() => s.close());
+
+  const newKey = (type: "1h" | "24h" | "7d" | "lifetime" = "24h", extra: { expired?: boolean; universeId?: number; environment?: "development" | "production" } = {}) =>
+    s.app.keys.create({
+      keyType: type,
+      environment: extra.environment ?? "development",
+      universeId: extra.universeId ?? UNIVERSE,
+      source: "test",
+      now: s.clock.now,
+      expired: extra.expired,
+    }).key;
+
+  test("1. valid development key is accepted and activated", async () => {
+    const key = newKey("24h");
+    const r = await s.post("/v1/licenses/verify", verifyBody(key));
+    assert.equal(r.status, 200);
+    assert.equal(r.body.ok, true);
+    assert.equal(r.body.data.keyType, "24h");
+    assert.equal(r.body.data.environment, "development");
+    assert.equal(r.body.data.expiresInSeconds, 24 * 3600);
+    assert.match(r.body.data.licenseId, /^key_[a-f0-9]{12}$/);
+    assert.ok(r.body.requestId);
+  });
+
+  test("1b. lowercase input with spaces is normalized", async () => {
+    const key = newKey("1h");
+    const r = await s.post("/v1/licenses/verify", verifyBody("  " + key.toLowerCase() + " "));
+    assert.equal(r.status, 200);
+  });
+
+  test("1c. lifetime key never expires", async () => {
+    const r = await s.post("/v1/licenses/verify", verifyBody(newKey("lifetime")));
+    assert.equal(r.status, 200);
+    assert.equal(r.body.data.expiresAt, null);
+    assert.equal(r.body.data.expiresInSeconds, null);
+  });
+
+  test("2. invalid key is rejected", async () => {
+    const wellFormed = await s.post("/v1/licenses/verify", verifyBody("ENX-DEV-AAAAA-BBBBB-CCCCC-DDDDD"));
+    assert.equal(wellFormed.status, 403);
+    assert.equal(wellFormed.body.error.code, "INVALID_KEY");
+    const garbage = await s.post("/v1/licenses/verify", verifyBody("not-a-real-key"));
+    assert.equal(garbage.body.error.code, "INVALID_KEY");
+  });
+
+  test("3. expired key is rejected (created expired)", async () => {
+    const r = await s.post("/v1/licenses/verify", verifyBody(newKey("1h", { expired: true })));
+    assert.equal(r.status, 403);
+    assert.equal(r.body.error.code, "KEY_EXPIRED");
+  });
+
+  test("3b. key expires after its duration (timer starts at first use)", async () => {
+    const key = newKey("1h");
+    s.clock.now += 5 * HOUR; // unused keys do not expire
+    assert.equal((await s.post("/v1/licenses/verify", verifyBody(key))).status, 200);
+    s.clock.now += HOUR - 1000;
+    assert.equal((await s.post("/v1/licenses/verify", verifyBody(key))).status, 200);
+    s.clock.now += 2000;
+    const r = await s.post("/v1/licenses/verify", verifyBody(key));
+    assert.equal(r.body.error.code, "KEY_EXPIRED");
+  });
+
+  test("4. revoked key is rejected, also on status re-check", async () => {
+    const key = newKey("7d");
+    const ok = await s.post("/v1/licenses/verify", verifyBody(key));
+    const id = ok.body.data.licenseId;
+    s.app.keys.revoke(id, "test", s.clock.now);
+    const r = await s.post("/v1/licenses/verify", verifyBody(key));
+    assert.equal(r.body.error.code, "KEY_REVOKED");
+    const st = await s.get(`/v1/licenses/${id}/status?universeId=${UNIVERSE}&systemVersion=1.2.0`);
+    assert.equal(st.body.error.code, "KEY_REVOKED");
+  });
+
+  test("6. key for a different UniverseId is rejected", async () => {
+    const key = newKey("24h", { universeId: 999 });
+    const r = await s.post("/v1/licenses/verify", verifyBody(key));
+    assert.equal(r.body.error.code, "WRONG_UNIVERSE");
+    const unknown = await s.post("/v1/licenses/verify", verifyBody(newKey(), 123456));
+    assert.equal(unknown.body.error.code, "WRONG_UNIVERSE");
+  });
+
+  test("9. invalid API requests are rejected with INVALID_REQUEST", async () => {
+    const cases: [unknown, string?][] = [
+      [{ universeId: UNIVERSE, systemVersion: "1.2.0" }],
+      [{ key: "ENX-DEV-AAAAA-BBBBB-CCCCC-DDDDD", universeId: "abc", systemVersion: "1.2.0" }],
+      [{ key: "ENX-DEV-AAAAA-BBBBB-CCCCC-DDDDD", universeId: UNIVERSE, systemVersion: "v1" }],
+      [{ ...verifyBody("ENX-DEV-AAAAA-BBBBB-CCCCC-DDDDD"), placeId: 1 }],
+      [null, "{not json"],
+      [null, "[1,2]"],
+    ];
+    for (const [body, raw] of cases) {
+      const r = await s.post("/v1/licenses/verify", body, { raw });
+      assert.equal(r.status, 400, JSON.stringify(body ?? raw));
+      assert.equal(r.body.error.code, "INVALID_REQUEST");
+    }
+    const wrongType = await s.post("/v1/licenses/verify", {}, { raw: "key=1", contentType: "text/plain" });
+    assert.equal(wrongType.body.error.code, "INVALID_REQUEST");
+    const big = await s.post("/v1/licenses/verify", { key: "x".repeat(20_000) });
+    assert.equal(big.status, 413);
+    assert.equal(big.body.error.code, "PAYLOAD_TOO_LARGE");
+    const unknownRoute = await s.get("/v1/nope");
+    assert.equal(unknownRoute.body.error.code, "NOT_FOUND");
+  });
+
+  test("missing or wrong API key is rejected", async () => {
+    const none = await s.post("/v1/licenses/verify", verifyBody(newKey()), { auth: null });
+    assert.equal(none.status, 401);
+    assert.equal(none.body.error.code, "UNAUTHORIZED");
+    const wrong = await s.post("/v1/licenses/verify", verifyBody(newKey()), { auth: "wrong" });
+    assert.equal(wrong.body.error.code, "UNAUTHORIZED");
+  });
+
+  test("10. simultaneous verifications of one key all succeed and activate once", async () => {
+    const key = newKey("24h");
+    const results = await Promise.all(Array.from({ length: 25 }, () => s.post("/v1/licenses/verify", verifyBody(key))));
+    for (const r of results) assert.equal(r.status, 200);
+    const expiries = new Set(results.map((r) => r.body.data.expiresAt));
+    assert.equal(expiries.size, 1, "all requests must see the same expiry");
+  });
+
+  test("11. disabled experience is rejected", async () => {
+    const key = newKey("24h", { universeId: DISABLED_UNIVERSE });
+    const r = await s.post("/v1/licenses/verify", verifyBody(key, DISABLED_UNIVERSE));
+    assert.equal(r.body.error.code, "GAME_DISABLED");
+  });
+
+  test("12. outdated system version is rejected", async () => {
+    const r = await s.post("/v1/licenses/verify", verifyBody(newKey(), UNIVERSE, "0.9.9"));
+    assert.equal(r.status, 426);
+    assert.equal(r.body.error.code, "OUTDATED_VERSION");
+    assert.equal(r.body.error.minimumSupported, "1.0.0");
+  });
+
+  test("status re-check returns the license without the key", async () => {
+    const key = newKey("7d");
+    const v = await s.post("/v1/licenses/verify", verifyBody(key));
+    const st = await s.get(`/v1/licenses/${v.body.data.licenseId}/status?universeId=${UNIVERSE}&systemVersion=1.2.0`);
+    assert.equal(st.status, 200);
+    assert.equal(st.body.data.keyType, "7d");
+    const noAuth = await s.get(`/v1/licenses/${v.body.data.licenseId}/status?universeId=${UNIVERSE}&systemVersion=1.2.0`, { auth: null });
+    assert.equal(noAuth.status, 401);
+    const unknown = await s.get(`/v1/licenses/key_000000000000/status?universeId=${UNIVERSE}&systemVersion=1.2.0`);
+    assert.equal(unknown.body.error.code, "INVALID_KEY");
+  });
+
+  test("tracking counts verification results per UniverseId", () => {
+    const stats = s.app.tracking.stats(UNIVERSE);
+    assert.ok(stats.totalVerifications > 10);
+    assert.equal(stats.totalVerifications, stats.successfulVerifications + stats.failedVerifications);
+    assert.ok(stats.failuresByCode.INVALID_KEY >= 1);
+    assert.ok(stats.failuresByCode.KEY_EXPIRED >= 1);
+  });
+});
+
+describe("environment separation", () => {
+  test("5. development key does not work in production", async () => {
+    const s = await startTestServer({ environment: "production" });
+    try {
+      const { key } = s.app.keys.create({ keyType: "lifetime", environment: "development", universeId: UNIVERSE, source: "test", now: s.clock.now });
+      const r = await s.post("/v1/licenses/verify", verifyBody(key));
+      assert.equal(r.status, 403);
+      assert.equal(r.body.error.code, "DEV_KEY_IN_PRODUCTION");
+    } finally {
+      await s.close();
+    }
+  });
+});
+
+describe("rate limiting", () => {
+  test("8. too many verification requests return RATE_LIMITED with Retry-After", async () => {
+    const s = await startTestServer({ verifyMax: 3 });
+    try {
+      const body = verifyBody("ENX-DEV-AAAAA-BBBBB-CCCCC-DDDDD");
+      for (let i = 0; i < 3; i++) assert.equal((await s.post("/v1/licenses/verify", body)).body.error.code, "INVALID_KEY");
+      const limited = await s.post("/v1/licenses/verify", body);
+      assert.equal(limited.status, 429);
+      assert.equal(limited.body.error.code, "RATE_LIMITED");
+      assert.ok(Number(limited.headers.get("retry-after")) >= 1);
+      assert.ok(limited.body.error.retryAfterSeconds >= 1);
+      // other endpoints use their own bucket
+      assert.equal((await s.get("/v1/health")).status, 200);
+      // window resets
+      s.clock.now += 61_000;
+      assert.equal((await s.post("/v1/licenses/verify", body)).body.error.code, "INVALID_KEY");
+    } finally {
+      await s.close();
+    }
+  });
+});
+
+describe("service availability", () => {
+  test("7. database unavailable returns SERVICE_UNAVAILABLE (no fake success)", async () => {
+    const s = await startTestServer();
+    try {
+      const { key } = s.app.keys.create({ keyType: "24h", environment: "development", universeId: UNIVERSE, source: "test", now: s.clock.now });
+      s.db.close();
+      const r = await s.post("/v1/licenses/verify", verifyBody(key));
+      assert.equal(r.status, 503);
+      assert.equal(r.body.ok, false);
+      assert.equal(r.body.error.code, "SERVICE_UNAVAILABLE");
+      const h = await s.get("/v1/health");
+      assert.equal(h.status, 503);
+      assert.equal(h.body.error.health.database, "unavailable");
+    } finally {
+      await s.close();
+    }
+  });
+});
+
+describe("public endpoints", () => {
+  let s: TestServer;
+  before(async () => (s = await startTestServer()));
+  after(() => s.close());
+
+  test("health check", async () => {
+    const r = await s.get("/v1/health", { auth: null });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.data.status, "ok");
+    assert.equal(r.body.data.database, "ok");
+    assert.equal(r.body.data.environment, "development");
+  });
+
+  test("game configuration by UniverseId", async () => {
+    const r = await s.get(`/v1/games/${UNIVERSE}`, { auth: null });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.data.name, "Test Experience");
+    assert.equal(r.body.data.enabled, true);
+    assert.equal(r.body.data.systemVersion, "1.2.0");
+    assert.equal((await s.get("/v1/games/42")).body.error.code, "NOT_FOUND");
+    assert.equal((await s.get("/v1/games/abc")).body.error.code, "INVALID_REQUEST");
+  });
+
+  test("version information and compatibility", async () => {
+    const r = await s.get("/v1/version?clientVersion=1.1.0", { auth: null });
+    assert.equal(r.body.data.current, "1.2.0");
+    assert.equal(r.body.data.client.compatible, true);
+    assert.equal(r.body.data.client.updateAvailable, true);
+    assert.equal(r.body.data.changelog[0].version, "1.2.0");
+    const old = await s.get("/v1/version?clientVersion=0.5.0");
+    assert.equal(old.body.data.client.compatible, false);
+    assert.equal((await s.get("/v1/version?clientVersion=latest")).body.error.code, "INVALID_REQUEST");
+  });
+
+  test("session tracking start / heartbeat / end", async () => {
+    const base = { serverId: "a1b2c3d4-0000-1111-2222-333344445555", universeId: UNIVERSE, systemVersion: "1.2.0" };
+    assert.equal((await s.post("/v1/tracking/sessions", { ...base, event: "start" })).status, 200);
+    const stats = { verifySuccess: 3, verifyFailed: 1, backendErrors: 2 };
+    assert.equal((await s.post("/v1/tracking/sessions", { ...base, event: "end", stats })).status, 200);
+    const st = s.app.tracking.stats(UNIVERSE);
+    assert.equal(st.sessions.total, 1);
+    assert.equal(st.sessions.open, 0);
+    assert.equal(st.sessions.reportedBackendErrors, 2);
+    const bad = await s.post("/v1/tracking/sessions", { ...base, event: "start", userName: "x" });
+    assert.equal(bad.body.error.code, "INVALID_REQUEST");
+    const noAuth = await s.post("/v1/tracking/sessions", { ...base, event: "start" }, { auth: null });
+    assert.equal(noAuth.status, 401);
+  });
+});
