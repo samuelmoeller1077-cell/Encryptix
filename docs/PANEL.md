@@ -69,9 +69,17 @@ instead of the command line.
   is kept only in the tab's session, sent as a Bearer header, and never stored in a cookie.
 - Create keys (type, count, experience, optional note). The plaintext keys are shown **once** -
   copy them then.
-- List keys (with their state: unused / active / expired / revoked) and revoke any active key.
-- Endpoints: `GET /v1/admin/context`, `GET /v1/admin/keys`, `POST /v1/admin/keys`,
-  `POST /v1/admin/keys/:id/revoke`. They return `404` unless `ADMIN_TOKEN` is set.
+- List keys (with their state: unused / active / expired / revoked), **extend** keys by days
+  and revoke any active key.
+- **Overview**: experiences, keys (active / unused), verifications in the last 24 hours and in
+  total.
+- **Experiences**: every entry of `Games.lua` with status, minimum version, key counts and
+  verification results. The page reads the registry but cannot change it: edit `Games.lua` in
+  the repository (for example on GitHub); the backend reloads it automatically. The
+  "Add an experience" helper builds a correctly formatted entry to paste.
+- Endpoints: `GET /v1/admin/context`, `GET /v1/admin/stats`, `GET /v1/admin/keys`,
+  `POST /v1/admin/keys`, `POST /v1/admin/keys/:id/extend`, `POST /v1/admin/keys/:id/revoke`.
+  They return `404` unless `ADMIN_TOKEN` is set. Details: [API.md](API.md).
 
 Because anyone with the token can mint keys, treat it like a password: keep it secret, make it
 long and random, and only expose `/admin` over HTTPS.

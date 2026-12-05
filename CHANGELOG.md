@@ -20,6 +20,10 @@ and returns the latest entries from `GET /v1/version`.
   `POST /v1/admin/keys`, `POST /v1/admin/keys/:id/revoke` (404 when `ADMIN_TOKEN` is unset).
 - `npm run setup` now also generates a random `ADMIN_TOKEN`.
 - `GET /v1/games` lists all registered experiences with their minimum version; `GET /health` alias for monitors.
+- Key extensions: `POST /v1/admin/keys/:id/extend` and `npm run keys -- extend <id> --days N --hours N`. Unused keys get the time when first used; active keys move their expiry; expired keys are extended from now. Lifetime and revoked keys are refused.
+- Admin statistics `GET /v1/admin/stats`: per experience key states (unused, active, expired, revoked), verifications total and last 24 hours, failures by code, reported sessions.
+- Admin page: overview tiles, experiences table from Games.lua with per-game statistics, Games.lua entry helper, Extend button and pending extension shown in the key list.
+- API reference `docs/API.md` with access levels, every endpoint, error codes and client integration requirements.
 
 ## [1.0.0] - 2026-12-05
 

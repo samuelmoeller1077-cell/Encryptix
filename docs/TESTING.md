@@ -33,7 +33,9 @@ games, versions), the repository's real `Games.lua`/`system.json` being valid an
 `Constants.lua`, the web panel (`/v1/panel/config` and `/v1/panel/verify` without an API key,
 hidden disabled games, static page served, path traversal refused, panel can be disabled),
 the admin API (`/v1/admin/*`: token required, generate/list/revoke, generated keys verify,
-bad input and unregistered universes refused, 404 when ADMIN_TOKEN is unset),
+bad input and unregistered universes refused, 404 when ADMIN_TOKEN is unset; extending unused,
+active and expired keys, lifetime/revoked/unknown keys and bad durations refused; statistics
+per experience),
 wrong/missing API key, status endpoint, health, game config, version info, tracking,
 and unit tests for key format, hashing, semver, changelog parsing, config validation and
 log redaction.
@@ -104,6 +106,12 @@ Backend running with an `ADMIN_TOKEN` in `.env`, at least one experience in `Gam
 - [ ] Generate 2x 24h keys -> both shown once with Copy, warning "shown only once"
 - [ ] A generated key verifies on `/` (the public panel)
 - [ ] "show revoked" lists revoked keys; Revoke on an active key moves it to revoked
+- [ ] Overview shows experiences, keys and verifications; Refresh updates after a verify on `/`
+- [ ] Experiences table lists every Games.lua entry (disabled ones marked), with key counts
+- [ ] "Add an experience" helper shows a Games.lua entry with the typed name and UniverseId
+- [ ] Extend an unused key by 3 days -> Expires shows "on first use (+3d)"
+- [ ] Extend an active key by 2 days -> expiry moves 2 days later
+- [ ] Lifetime keys have no Extend button
 - [ ] Sign out -> back to the sign-in box; reopening the page stays signed out
 - [ ] `ADMIN_TOKEN` empty in `.env`, restart -> `/admin` sign-in fails with "admin is disabled"
 

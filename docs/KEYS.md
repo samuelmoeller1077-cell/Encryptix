@@ -33,6 +33,8 @@ npm run keys -- list                                # active keys
 npm run keys -- list --all                          # including revoked/expired
 npm run keys -- status key_1a2b3c4d5e6f             # by id ...
 npm run keys -- status ENX-DEV-XXXXX-XXXXX-XXXXX-XXXXX   # ... or by key
+npm run keys -- extend key_1a2b3c4d5e6f --days 7         # add time ...
+npm run keys -- extend ENX-DEV-XXXXX-XXXXX-XXXXX-XXXXX --hours 12   # ... by id or key
 npm run keys -- revoke key_1a2b3c4d5e6f --reason "leaked"
 npm run keys -- stats                               # verification counts
 npm run keys -- stats --universe 123456789
@@ -47,6 +49,11 @@ npm run keys -- help
 | `--universe` | The UniverseId the key belongs to. Default: the first registered UniverseId in `Games.lua` that is not 0. Every key works in exactly one experience |
 | `--expired` | Creates the key already expired (tests) |
 | `--reason` | Revoke reason |
+| `--days` / `--hours` | Extension time (whole numbers, together 1 hour to 10 years) |
+
+`extend` adds time: to an **unused** key the time is added when it is first used, an **active**
+key gets a later expiry, an **expired** key is extended from now and works again. Lifetime and
+revoked keys cannot be extended. The admin page has the same function (Extend button).
 
 `status` shows type, state (unused / active / expired / revoked), creation, activation,
 expiry and remaining time.

@@ -242,6 +242,7 @@ export function createApp(deps: AppDeps): { server: Server; keys: KeyRepository;
         createdAt: new Date(k.createdAt).toISOString(),
         activatedAt: k.activatedAt === null ? null : new Date(k.activatedAt).toISOString(),
         expiresAt: k.expiresAt === null ? null : new Date(k.expiresAt).toISOString(),
+        pendingExtraHours: k.activatedAt === null ? k.extraMs / 3_600_000 : 0,
         revokeReason: k.revokeReason,
       }));
       sendOk(ctx, { keys: list });
@@ -282,6 +283,75 @@ export function createApp(deps: AppDeps): { server: Server; keys: KeyRepository;
       if (!rec) throw new AppError(ErrorCode.NOT_FOUND, "Key not found or already revoked.");
       logger.info("admin revoked key", { requestId: ctx.requestId, keyId: id });
       sendOk(ctx, { id: rec.id, status: rec.status, revokeReason: rec.revokeReason });
+    }),
+
+    // Extend a key by whole hours/days. Unused keys get the time added on first use;
+    // used keys are extended from their expiry (or from now if already expired).
+    route("POST", "/v1/admin/keys/:id/extend", { auth: false, bucket: "general" }, async (ctx) => {
+      requireAdminToken(ctx.req, env.adminToken);
+      const id = v.string(ctx.params, "id", { max: 32, pattern: /^key_[a-f0-9]{12}$/ });
+      const body = await readJsonBody(ctx.req);
+      v.noExtraFields(body, ["days", "hours"]);
+      const days = body.days === undefined ? 0 : v.int(body, "days", { min: 0, max: 3650 });
+      const hours = body.hours === undefined ? 0 : v.int(body, "hours", { min: 0, max: 87_600 });
+      const totalHours = days * 24 + hours;
+      if (totalHours < 1 || totalHours > 87_600) {
+        throw new AppError(ErrorCode.INVALID_REQUEST, "Extension must be between 1 hour and 10 years (days and/or hours).", { field: "days" });
+      }
+      const result = keys.extend(id, totalHours * 3_600_000, now());
+      if (!result.ok) {
+        if (result.reason === "not_found") throw new AppError(ErrorCode.NOT_FOUND, "Key not found.");
+        if (result.reason === "revoked") throw new AppError(ErrorCode.INVALID_REQUEST, "A revoked key cannot be extended.");
+        throw new AppError(ErrorCode.INVALID_REQUEST, "A lifetime key never expires and cannot be extended.");
+      }
+      const rec = result.record;
+      logger.info("admin extended key", { requestId: ctx.requestId, keyId: id, hours: totalHours });
+      const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
+      sendOk(ctx, { id: rec.id, addedHours: totalHours, activatedAt: iso(rec.activatedAt), expiresAt: iso(rec.expiresAt), pendingExtraHours: rec.activatedAt === null ? rec.extraMs / 3_600_000 : 0 });
+    }),
+
+    // Statistics per registered experience: key states and verification results.
+    route("GET", "/v1/admin/stats", { auth: false, bucket: "general" }, async (ctx) => {
+      requireAdminToken(ctx.req, env.adminToken);
+      const cfg = deps.games();
+      const t = now();
+      const since = t - 86_400_000;
+      const games = cfg.games
+        .filter((g) => g.universeId !== 0)
+        .map((g) => {
+          const s = tracking.stats(g.universeId);
+          return {
+            name: g.name,
+            universeId: g.universeId,
+            enabled: g.enabled,
+            minimumSupportedVersion: requiredVersion(cfg, g),
+            keys: keys.counts(g.universeId, t, env.environment),
+            verifications: {
+              total: s.totalVerifications,
+              successful: s.successfulVerifications,
+              failed: s.failedVerifications,
+              failuresByCode: s.failuresByCode,
+              last24h: tracking.verificationsSince(g.universeId, since),
+            },
+            sessions: s.sessions,
+          };
+        });
+      const sum = (pick: (g: (typeof games)[number]) => number) => games.reduce((a, g) => a + pick(g), 0);
+      sendOk(ctx, {
+        environment: env.environment,
+        generatedAt: new Date(t).toISOString(),
+        totals: {
+          games: games.length,
+          enabledGames: games.filter((g) => g.enabled).length,
+          keys: sum((g) => g.keys.total),
+          activeKeys: sum((g) => g.keys.active),
+          unusedKeys: sum((g) => g.keys.unused),
+          verifications: sum((g) => g.verifications.total),
+          verificationsLast24h: sum((g) => g.verifications.last24h.total),
+          failedLast24h: sum((g) => g.verifications.last24h.failed),
+        },
+        games,
+      });
     }),
   ];
 

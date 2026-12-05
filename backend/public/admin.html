@@ -52,6 +52,50 @@
 			</div>
 		</header>
 
+		<section class="card" id="statsCard">
+			<div class="card__title-row">
+				<h2 class="card__title">Overview</h2>
+				<button class="btn-ghost" id="refreshStats" type="button">Refresh</button>
+			</div>
+			<div class="stats" id="statsTotals"></div>
+			<div class="message" id="statsMsg" role="status" hidden></div>
+		</section>
+
+		<section class="card">
+			<h2 class="card__title">Experiences</h2>
+			<p class="hint">From <code>roblox/src/server/Games.lua</code> (UniverseId only). The backend reloads the file
+				automatically; edit it in the repository (for example on GitHub) to add, enable or disable a game.
+				This page cannot write to the file.</p>
+			<div class="table-wrap">
+				<table class="table">
+					<thead>
+						<tr>
+							<th>Experience</th><th>UniverseId</th><th>Status</th><th>Min. version</th>
+							<th>Keys active / unused / expired / revoked</th><th>Verifications 24h</th><th>Total (success)</th>
+						</tr>
+					</thead>
+					<tbody id="gamesBody"></tbody>
+				</table>
+			</div>
+			<details class="snippet">
+				<summary>Add an experience to Games.lua</summary>
+				<div class="grid">
+					<div>
+						<label class="label" for="snipName">Name</label>
+						<input class="input" id="snipName" type="text" maxlength="60" placeholder="My Game" />
+					</div>
+					<div>
+						<label class="label" for="snipId">UniverseId</label>
+						<input class="input" id="snipId" type="text" inputmode="numeric" maxlength="16" placeholder="1234567890" />
+					</div>
+				</div>
+				<pre class="code" id="snipOut"></pre>
+				<button class="btn-ghost" id="snipCopy" type="button">Copy entry</button>
+				<p class="hint">Paste the entry inside the <code>Games</code> table in Games.lua and commit. Use the
+					UniverseId (game id), not the PlaceId from the game's URL.</p>
+			</details>
+		</section>
+
 		<section class="card">
 			<h2 class="card__title">Create keys</h2>
 			<div class="grid">

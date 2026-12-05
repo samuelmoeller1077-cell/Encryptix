@@ -65,6 +65,7 @@ Every response is JSON with a `requestId` (also in the `X-Request-Id` header and
 
 ## Endpoints
 
+Complete reference with examples, access levels and client requirements: [API.md](API.md).
 Endpoints marked *auth* need `Authorization: Bearer <API_KEY>`.
 
 ### `GET /v1/health`
@@ -128,7 +129,11 @@ them only over HTTPS when public. See [PANEL.md](PANEL.md#admin-page).
 | GET | `/v1/admin/context` | environment, version, key types, all registered games |
 | GET | `/v1/admin/keys?all=1` | list keys (no plaintext); `all=1` includes revoked |
 | POST | `/v1/admin/keys` | create keys: `{ type, count?, universeId, note? }` -> plaintext keys, **once** |
+| POST | `/v1/admin/keys/:id/extend` | extend a key: `{ days?, hours? }` (1 hour to 10 years) |
 | POST | `/v1/admin/keys/:id/revoke` | revoke a key: `{ reason? }` |
+| GET | `/v1/admin/stats` | key states and verification statistics per experience |
+
+The full reference with request/response examples is [API.md](API.md).
 
 ## Error codes
 

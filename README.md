@@ -43,12 +43,13 @@ Using it *inside* a Roblox experience is optional and needs server scripts in a 
 ## Documentation
 
 1. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the parts work together, verification order, security model
-2. [docs/BACKEND.md](docs/BACKEND.md): install, configure, start/stop, every endpoint and error code
-3. [docs/KEYS.md](docs/KEYS.md): development key CLI (generate, list, status, revoke, stats)
-4. [docs/PANEL.md](docs/PANEL.md): the web pages - verify panel and the admin page that **creates** keys
-5. [docs/ROBLOX.md](docs/ROBLOX.md): *(optional)* use it inside your own Roblox experience
-6. [docs/TESTING.md](docs/TESTING.md): automated tests and the Roblox Studio checklist
-7. [docs/RELEASES.md](docs/RELEASES.md): GitHub workflow, versioning, release and production checklist
+2. [docs/BACKEND.md](docs/BACKEND.md): install, configure, start/stop, logs
+3. [docs/API.md](docs/API.md): HTTP API reference - access levels, every endpoint, error codes, client integration requirements
+4. [docs/KEYS.md](docs/KEYS.md): development key CLI (generate, list, status, extend, revoke, stats)
+5. [docs/PANEL.md](docs/PANEL.md): the web pages - verify panel and the admin page that **creates** keys
+6. [docs/ROBLOX.md](docs/ROBLOX.md): *(optional)* use it inside your own Roblox experience
+7. [docs/TESTING.md](docs/TESTING.md): automated tests and the Roblox Studio checklist
+8. [docs/RELEASES.md](docs/RELEASES.md): GitHub workflow, versioning, release and production checklist
 
 ## Requirements
 

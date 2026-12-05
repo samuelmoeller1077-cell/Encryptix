@@ -49,6 +49,8 @@ const MIGRATIONS: string[] = [
   `,
   // 2: tracking counts verification requests per server
   `ALTER TABLE game_sessions ADD COLUMN verify_requests INTEGER NOT NULL DEFAULT 0;`,
+  // 3: keys can be extended; time added before first use is kept here and applied on activation
+  `ALTER TABLE license_keys ADD COLUMN extra_ms INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 export type Db = DatabaseSync;

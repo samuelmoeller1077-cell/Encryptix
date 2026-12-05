@@ -14,6 +14,7 @@ Encryptix development key tool
   npm run keys -- list [--all]
   npm run keys -- status <keyId | key>
   npm run keys -- revoke <keyId | key> [--reason "text"]
+  npm run keys -- extend <keyId | key> --days <n> | --hours <n>
   npm run keys -- stats [--universe <id>]
   npm run keys -- help
 
@@ -39,6 +40,11 @@ function stateOf(r: LicenseKeyRecord, now: number): string {
   return "ACTIVE";
 }
 
+function fmtDuration(ms: number): string {
+  const h = Math.round(ms / 3_600_000);
+  return h >= 24 && h % 24 === 0 ? `${h / 24}d` : `${h}h`;
+}
+
 function printRecord(r: LicenseKeyRecord, now: number): void {
   const rows: [string, string][] = [
     ["Key ID", r.id],
@@ -49,7 +55,7 @@ function printRecord(r: LicenseKeyRecord, now: number): void {
     ["UniverseId", String(r.universeId)],
     ["Created", fmtTime(r.createdAt)],
     ["Activated", r.activatedAt === null ? "not used yet (timer starts on first use)" : fmtTime(r.activatedAt)],
-    ["Expires", r.keyType === "lifetime" ? "never (lifetime)" : r.expiresAt === null ? "after first use" : fmtTime(r.expiresAt)],
+    ["Expires", r.keyType === "lifetime" ? "never (lifetime)" : r.expiresAt === null ? "after first use" + (r.extraMs > 0 ? ` (+${fmtDuration(r.extraMs)} extended)` : "") : fmtTime(r.expiresAt)],
     ["Note", r.note ?? "-"],
   ];
   if (r.status === "revoked") rows.push(["Revoked", `${fmtTime(r.revokedAt)} (${r.revokeReason ?? "no reason"})`]);
@@ -65,6 +71,8 @@ function main(): void {
       note: { type: "string" },
       universe: { type: "string" },
       reason: { type: "string" },
+      days: { type: "string" },
+      hours: { type: "string" },
       all: { type: "boolean", default: false },
       expired: { type: "boolean", default: false },
     },
@@ -146,6 +154,20 @@ function main(): void {
       if (!updated) fail("Could not revoke the key.");
       console.log("Key revoked:");
       printRecord(updated, now);
+      break;
+    }
+    case "extend": {
+      const rec = find(positionals[1]);
+      const days = values.days !== undefined ? Number(values.days) : 0;
+      const hours = values.hours !== undefined ? Number(values.hours) : 0;
+      const total = days * 24 + hours;
+      if (!Number.isInteger(days) || !Number.isInteger(hours) || days < 0 || hours < 0 || total < 1 || total > 87_600) {
+        fail("Give --days and/or --hours as whole numbers (total 1 hour to 10 years).");
+      }
+      const res = keys.extend(rec.id, total * 3_600_000, now);
+      if (!res.ok) fail(res.reason === "lifetime" ? "Lifetime keys never expire and cannot be extended." : res.reason === "revoked" ? "Revoked keys cannot be extended." : "Key not found.");
+      console.log(`Key extended by ${fmtDuration(total * 3_600_000)}:`);
+      printRecord(res.record, now);
       break;
     }
     case "stats": {

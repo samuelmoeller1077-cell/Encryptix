@@ -62,6 +62,16 @@ export class TrackingRepository {
       .run(s.serverId, s.universeId, s.systemVersion, s.at, s.at, s.event === "end" ? s.at : null, st.verifyRequests, st.verifySuccess, st.verifyFailed, st.backendErrors);
   }
 
+  /** Verifications since a point in time (for "last 24 hours" figures). */
+  verificationsSince(universeId: number, since: number): { total: number; successful: number; failed: number } {
+    const r = this.db
+      .prepare("SELECT COUNT(*) AS total, COALESCE(SUM(success), 0) AS ok FROM verification_events WHERE universe_id = ? AND at >= ?")
+      .get(universeId, since) as { total: number; ok: number };
+    const total = Number(r.total);
+    const ok = Number(r.ok);
+    return { total, successful: ok, failed: total - ok };
+  }
+
   stats(universeId: number): UniverseStats {
     const totals = this.db
       .prepare("SELECT COUNT(*) AS total, COALESCE(SUM(success), 0) AS ok FROM verification_events WHERE universe_id = ?")

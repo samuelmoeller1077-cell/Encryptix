@@ -101,6 +101,11 @@ export const v = {
     if (typeof val !== "number" || !Number.isSafeInteger(val) || val < 0 || val > 1e9) invalid(field, "must be a whole number >= 0");
     return val as number;
   },
+  int(obj: Record<string, unknown>, field: string, opts: { min: number; max: number }): number {
+    const val = obj[field];
+    if (typeof val !== "number" || !Number.isSafeInteger(val) || val < opts.min || val > opts.max) invalid(field, `must be a whole number ${opts.min}-${opts.max}`);
+    return val as number;
+  },
   noExtraFields(obj: Record<string, unknown>, allowed: string[]): void {
     for (const k of Object.keys(obj)) if (!allowed.includes(k)) invalid(k, "is not allowed");
   },

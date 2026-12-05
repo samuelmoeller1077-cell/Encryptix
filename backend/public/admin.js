@@ -1,4 +1,4 @@
-// Encryptix admin dashboard: generate, list and revoke license keys.
+// Encryptix admin dashboard: statistics, experiences, generate, list, extend and revoke keys.
 // The admin token is kept in sessionStorage (cleared when the tab closes) and
 // sent as a Bearer header. All key logic runs on the backend.
 "use strict";
@@ -91,6 +91,7 @@ $("loginForm").addEventListener("submit", async (e) => {
 	applyContext(r.data);
 	showDashboard();
 	loadKeys();
+	loadStats();
 });
 
 $("logout").addEventListener("click", () => logout());
@@ -173,6 +174,7 @@ $("genBtn").addEventListener("click", async () => {
 	message($("genMsg"), "success", r.data.created.length + " key(s) created.");
 	$("genNote").value = "";
 	loadKeys();
+	loadStats();
 });
 
 $("copyAll").addEventListener("click", (e) => {
@@ -205,8 +207,8 @@ function gameName(universeId) {
 	return g ? g.name : String(universeId);
 }
 
-async function loadKeys() {
-	message($("listMsg"), null);
+async function loadKeys(keepMessage) {
+	if (!keepMessage) message($("listMsg"), null);
 	const all = $("showRevoked").checked ? "?all=1" : "";
 	const r = await api("GET", "/v1/admin/keys" + all);
 	const body = $("keysBody");
@@ -226,7 +228,7 @@ async function loadKeys() {
 		tr.appendChild(cell(k.keyType));
 		tr.appendChild(cell(gameName(k.universeId)));
 		tr.appendChild(pillCell(label, cls));
-		tr.appendChild(cell(k.expiresAt ? new Date(k.expiresAt).toLocaleString() : "never", k.expiresAt ? "" : "muted"));
+		tr.appendChild(expiryCell(k));
 		tr.appendChild(cell(k.note || "", k.note ? "" : "muted"));
 		const action = document.createElement("td");
 		if (k.status === "active") {
@@ -235,6 +237,14 @@ async function loadKeys() {
 			btn.type = "button";
 			btn.textContent = "Revoke";
 			btn.addEventListener("click", () => revokeKey(k.id, btn));
+			if (k.keyType !== "lifetime") {
+				const ext = document.createElement("button");
+				ext.className = "btn-extend";
+				ext.type = "button";
+				ext.textContent = "Extend";
+				ext.addEventListener("click", () => extendKey(k.id, ext));
+				action.appendChild(ext);
+			}
 			action.appendChild(btn);
 		} else {
 			action.textContent = "";
@@ -242,6 +252,17 @@ async function loadKeys() {
 		tr.appendChild(action);
 		body.appendChild(tr);
 	}
+}
+
+function expiryCell(k) {
+	if (k.expiresAt) return cell(new Date(k.expiresAt).toLocaleString());
+	if (k.keyType === "lifetime") return cell("never", "muted");
+	const extra = k.pendingExtraHours ? " (+" + formatHours(k.pendingExtraHours) + ")" : "";
+	return cell("on first use" + extra, "muted");
+}
+
+function formatHours(h) {
+	return h % 24 === 0 ? h / 24 + "d" : h + "h";
 }
 
 function cell(text, cls) {
@@ -272,7 +293,117 @@ async function revokeKey(id, btn) {
 	loadKeys();
 }
 
-$("showRevoked").addEventListener("change", loadKeys);
+async function extendKey(id, btn) {
+	const input = prompt("Extend by how many days? (whole number, 1-3650)", "7");
+	if (input === null) return;
+	const days = Number(input.trim());
+	if (!Number.isInteger(days) || days < 1 || days > 3650) {
+		message($("listMsg"), "warning", "Enter a whole number of days between 1 and 3650.");
+		return;
+	}
+	btn.disabled = true;
+	const r = await api("POST", "/v1/admin/keys/" + encodeURIComponent(id) + "/extend", { days: days });
+	if (!r.ok) {
+		message($("listMsg"), "error", r.message || "Could not extend.");
+		btn.disabled = false;
+		return;
+	}
+	message(
+		$("listMsg"),
+		"success",
+		r.data.expiresAt
+			? "Extended by " + days + " day(s). New expiry: " + new Date(r.data.expiresAt).toLocaleString()
+			: "Extended by " + days + " day(s). The key is unused; the time is added when it is first used.",
+	);
+	loadKeys(true);
+	loadStats();
+}
+
+$("showRevoked").addEventListener("change", () => loadKeys());
+
+// ---- statistics + experiences ----------------------------------------------
+
+function statTile(label, value, sub) {
+	const div = document.createElement("div");
+	div.className = "stat";
+	const v = document.createElement("div");
+	v.className = "stat__value";
+	v.textContent = String(value);
+	const l = document.createElement("div");
+	l.className = "stat__label";
+	l.textContent = label;
+	div.appendChild(v);
+	div.appendChild(l);
+	if (sub) {
+		const s = document.createElement("div");
+		s.className = "stat__sub";
+		s.textContent = sub;
+		div.appendChild(s);
+	}
+	return div;
+}
+
+async function loadStats() {
+	message($("statsMsg"), null);
+	const r = await api("GET", "/v1/admin/stats");
+	const totals = $("statsTotals");
+	const body = $("gamesBody");
+	totals.innerHTML = "";
+	body.innerHTML = "";
+	if (!r.ok) {
+		message($("statsMsg"), "error", r.message || "Could not load statistics.");
+		return;
+	}
+	const t = r.data.totals;
+	totals.appendChild(statTile("Experiences", t.games, t.enabledGames + " enabled"));
+	totals.appendChild(statTile("Keys", t.keys, t.activeKeys + " active, " + t.unusedKeys + " unused"));
+	totals.appendChild(statTile("Verifications 24h", t.verificationsLast24h, t.failedLast24h + " failed"));
+	totals.appendChild(statTile("Verifications total", t.verifications));
+
+	if (r.data.games.length === 0) {
+		const tr = document.createElement("tr");
+		const td = cell("No experience registered. Add one to Games.lua (see below).", "muted");
+		td.colSpan = 7;
+		tr.appendChild(td);
+		body.appendChild(tr);
+		return;
+	}
+	for (const g of r.data.games) {
+		const tr = document.createElement("tr");
+		tr.appendChild(cell(g.name));
+		tr.appendChild(cell(String(g.universeId), "mono"));
+		tr.appendChild(pillCell(g.enabled ? "enabled" : "disabled", g.enabled ? "pill--active" : "pill--revoked"));
+		tr.appendChild(cell(g.minimumSupportedVersion, "mono"));
+		tr.appendChild(cell([g.keys.active, g.keys.unused, g.keys.expired, g.keys.revoked].join(" / ")));
+		const d = g.verifications.last24h;
+		tr.appendChild(cell(d.total + (d.failed ? " (" + d.failed + " failed)" : "")));
+		const v = g.verifications;
+		const rate = v.total ? Math.round((v.successful / v.total) * 100) + "%" : "-";
+		const td = cell(v.total + " (" + rate + ")");
+		const codes = Object.entries(v.failuresByCode || {}).map(([c, n]) => c + ": " + n).join(", ");
+		if (codes) td.title = "Failures: " + codes;
+		tr.appendChild(td);
+		body.appendChild(tr);
+	}
+}
+
+$("refreshStats").addEventListener("click", loadStats);
+
+// Games.lua entry helper. Builds text only; nothing is written to the server.
+function luaString(s) {
+	return '"' + s.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+}
+function updateSnippet() {
+	const name = $("snipName").value.trim() || "My Game";
+	const idRaw = $("snipId").value.trim();
+	const id = /^\d{1,16}$/.test(idRaw) ? idRaw : "0";
+	$("snipOut").textContent =
+		"{\n\tName = " + luaString(name) + ",\n\tUniverseId = " + id + ",\n\tEnabled = true,\n\tVersion = \"1.0.0\",\n},";
+}
+$("snipName").addEventListener("input", updateSnippet);
+$("snipId").addEventListener("input", updateSnippet);
+$("snipCopy").addEventListener("click", (e) => copy($("snipOut").textContent, e.target));
+updateSnippet();
 
 // Auto sign-in if a token is already in this tab's session.
 if (token) {
@@ -281,6 +412,7 @@ if (token) {
 			applyContext(r.data);
 			showDashboard();
 			loadKeys();
+			loadStats();
 		} else {
 			sessionStorage.removeItem(TOKEN_KEY);
 			token = "";

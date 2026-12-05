@@ -413,6 +413,65 @@ describe("admin key management", () => {
     assert.equal((await admin("POST", "/v1/admin/keys/" + id + "/revoke")).body.error.code, "NOT_FOUND");
   });
 
+  test("extend an unused key: extra time is applied on first use", async () => {
+    const gen = await admin("POST", "/v1/admin/keys", { type: "1h", universeId: UNIVERSE });
+    const { id, key } = gen.body.data.created[0];
+    const ext = await admin("POST", "/v1/admin/keys/" + id + "/extend", { days: 1 });
+    assert.equal(ext.status, 200);
+    assert.equal(ext.body.data.addedHours, 24);
+    assert.equal(ext.body.data.expiresAt, null, "timer has not started yet");
+    assert.equal(ext.body.data.pendingExtraHours, 24);
+    const v = await s.post("/v1/licenses/verify", verifyBody(key));
+    assert.equal(Date.parse(v.body.data.expiresAt), s.clock.now + 25 * 3_600_000);
+  });
+
+  test("extend a used and an expired key", async () => {
+    const gen = await admin("POST", "/v1/admin/keys", { type: "1h", universeId: UNIVERSE });
+    const { id, key } = gen.body.data.created[0];
+    const first = await s.post("/v1/licenses/verify", verifyBody(key));
+    const expiresAt = Date.parse(first.body.data.expiresAt);
+    const ext = await admin("POST", "/v1/admin/keys/" + id + "/extend", { hours: 2 });
+    assert.equal(Date.parse(ext.body.data.expiresAt), expiresAt + 2 * 3_600_000, "extended from the current expiry");
+    // let it expire, then extend: counts from now, and the key works again
+    s.clock.now += 10 * 3_600_000;
+    assert.equal((await s.post("/v1/licenses/verify", verifyBody(key))).body.error.code, "KEY_EXPIRED");
+    const again = await admin("POST", "/v1/admin/keys/" + id + "/extend", { hours: 1 });
+    assert.equal(Date.parse(again.body.data.expiresAt), s.clock.now + 3_600_000);
+    assert.equal((await s.post("/v1/licenses/verify", verifyBody(key))).status, 200);
+  });
+
+  test("extend refuses lifetime, revoked, unknown keys and bad durations", async () => {
+    const life = (await admin("POST", "/v1/admin/keys", { type: "lifetime", universeId: UNIVERSE })).body.data.created[0].id;
+    assert.equal((await admin("POST", "/v1/admin/keys/" + life + "/extend", { days: 1 })).body.error.code, "INVALID_REQUEST");
+    const rev = (await admin("POST", "/v1/admin/keys", { type: "24h", universeId: UNIVERSE })).body.data.created[0].id;
+    await admin("POST", "/v1/admin/keys/" + rev + "/revoke");
+    assert.equal((await admin("POST", "/v1/admin/keys/" + rev + "/extend", { days: 1 })).body.error.code, "INVALID_REQUEST");
+    assert.equal((await admin("POST", "/v1/admin/keys/key_000000000000/extend", { days: 1 })).body.error.code, "NOT_FOUND");
+    const ok = (await admin("POST", "/v1/admin/keys", { type: "24h", universeId: UNIVERSE })).body.data.created[0].id;
+    for (const bad of [{}, { days: 0 }, { hours: -1 }, { days: 1.5 }, { days: "1" }, { days: 3651 }, { days: 1, extra: 1 }]) {
+      assert.equal((await admin("POST", "/v1/admin/keys/" + ok + "/extend", bad)).body.error.code, "INVALID_REQUEST", JSON.stringify(bad));
+    }
+    assert.equal((await s.post("/v1/admin/keys/" + ok + "/extend", { days: 1 }, { auth: null })).status, 401);
+  });
+
+  test("stats report key states and verifications per game", async () => {
+    assert.equal((await s.get("/v1/admin/stats", { auth: null })).status, 401);
+    const before = (await admin("GET", "/v1/admin/stats")).body.data;
+    const g0 = before.games.find((g: any) => g.universeId === UNIVERSE);
+    const gen = await admin("POST", "/v1/admin/keys", { type: "24h", count: 2, universeId: UNIVERSE });
+    await s.post("/v1/licenses/verify", verifyBody(gen.body.data.created[0].key));
+    await s.post("/v1/licenses/verify", verifyBody("ENX-DEV-AAAAA-AAAAA-AAAAA-AAAAA"));
+    const r = await admin("GET", "/v1/admin/stats");
+    assert.equal(r.status, 200);
+    const g = r.body.data.games.find((x: any) => x.universeId === UNIVERSE);
+    assert.equal(g.keys.total, g0.keys.total + 2);
+    assert.equal(g.keys.active, g0.keys.active + 1);
+    assert.equal(g.keys.unused, g0.keys.unused + 1);
+    assert.equal(g.verifications.last24h.successful, g0.verifications.last24h.successful + 1);
+    assert.ok(r.body.data.games.some((x: any) => x.universeId === DISABLED_UNIVERSE && x.enabled === false));
+    assert.equal(r.body.data.totals.games, r.body.data.games.length);
+  });
+
   test("admin endpoints are 404 when no ADMIN_TOKEN is set", async () => {
     const off = await startTestServer();
     try {

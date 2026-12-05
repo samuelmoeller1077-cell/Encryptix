@@ -21,7 +21,22 @@ export interface LicenseKeyRecord {
   expiresAt: number | null;
   revokedAt: number | null;
   revokeReason: string | null;
+  /** Time added by extensions before the key was first used (applied on activation). */
+  extraMs: number;
 }
+
+export interface KeyCounts {
+  total: number;
+  unused: number;
+  active: number;
+  expired: number;
+  revoked: number;
+  lifetime: number;
+}
+
+export type ExtendResult =
+  | { ok: true; record: LicenseKeyRecord }
+  | { ok: false; reason: "not_found" | "revoked" | "lifetime" };
 
 interface Row {
   id: string;
@@ -37,10 +52,11 @@ interface Row {
   expires_at: number | null;
   revoked_at: number | null;
   revoke_reason: string | null;
+  extra_ms: number;
 }
 
 const COLUMNS =
-  "id, key_preview, key_type, environment, universe_id, status, source, note, created_at, activated_at, expires_at, revoked_at, revoke_reason";
+  "id, key_preview, key_type, environment, universe_id, status, source, note, created_at, activated_at, expires_at, revoked_at, revoke_reason, extra_ms";
 
 function toRecord(r: Row): LicenseKeyRecord {
   return {
@@ -57,6 +73,7 @@ function toRecord(r: Row): LicenseKeyRecord {
     expiresAt: r.expires_at === null ? null : Number(r.expires_at),
     revokedAt: r.revoked_at === null ? null : Number(r.revoked_at),
     revokeReason: r.revoke_reason,
+    extraMs: Number(r.extra_ms ?? 0),
   };
 }
 
@@ -124,6 +141,35 @@ export class KeyRepository {
     return (this.db.prepare(sql).all(...params) as unknown as Row[]).map(toRecord);
   }
 
+  /** Key counts per state for one experience (and optionally one environment). */
+  counts(universeId: number, now: number, environment?: Environment): KeyCounts {
+    const params: (string | number)[] = [now, now, universeId];
+    let envSql = "";
+    if (environment) {
+      envSql = " AND environment = ?";
+      params.push(environment);
+    }
+    const r = this.db
+      .prepare(
+        `SELECT COUNT(*) AS total,
+           COALESCE(SUM(CASE WHEN status = 'revoked' THEN 1 ELSE 0 END), 0) AS revoked,
+           COALESCE(SUM(CASE WHEN status = 'active' AND activated_at IS NULL THEN 1 ELSE 0 END), 0) AS unused,
+           COALESCE(SUM(CASE WHEN status = 'active' AND activated_at IS NOT NULL AND (expires_at IS NULL OR expires_at > ?) THEN 1 ELSE 0 END), 0) AS active,
+           COALESCE(SUM(CASE WHEN status = 'active' AND expires_at IS NOT NULL AND expires_at <= ? THEN 1 ELSE 0 END), 0) AS expired,
+           COALESCE(SUM(CASE WHEN key_type = 'lifetime' THEN 1 ELSE 0 END), 0) AS lifetime
+         FROM license_keys WHERE universe_id = ?${envSql}`,
+      )
+      .get(...params) as Record<string, number>;
+    return {
+      total: Number(r.total),
+      unused: Number(r.unused),
+      active: Number(r.active),
+      expired: Number(r.expired),
+      revoked: Number(r.revoked),
+      lifetime: Number(r.lifetime),
+    };
+  }
+
   /**
    * Starts the timer on first successful use. The UPDATE only applies while
    * activated_at is still NULL, so concurrent requests cannot activate twice.
@@ -134,8 +180,26 @@ export class KeyRepository {
     const duration = keyDurationMs(rec.keyType);
     this.db
       .prepare("UPDATE license_keys SET activated_at = ?, expires_at = ? WHERE id = ? AND activated_at IS NULL")
-      .run(now, duration === null ? null : now + duration, id);
+      .run(now, duration === null ? null : now + duration + rec.extraMs, id);
     return this.findById(id)!;
+  }
+
+  /**
+   * Adds time to a key. Used keys: expiry moves forward (an expired key restarts from now).
+   * Unused keys: the time is stored and added when the timer starts. Lifetime keys cannot be extended.
+   */
+  extend(id: string, ms: number, now: number): ExtendResult {
+    if (!Number.isSafeInteger(ms) || ms <= 0) throw new Error("extension must be a positive number of milliseconds");
+    const rec = this.findById(id);
+    if (!rec) return { ok: false, reason: "not_found" };
+    if (rec.status === "revoked") return { ok: false, reason: "revoked" };
+    if (rec.keyType === "lifetime") return { ok: false, reason: "lifetime" };
+    if (rec.activatedAt === null) {
+      this.db.prepare("UPDATE license_keys SET extra_ms = extra_ms + ? WHERE id = ? AND activated_at IS NULL").run(ms, id);
+    } else {
+      this.db.prepare("UPDATE license_keys SET expires_at = MAX(expires_at, ?) + ? WHERE id = ?").run(now, ms, id);
+    }
+    return { ok: true, record: this.findById(id)! };
   }
 
   revoke(id: string, reason: string | null, now: number): LicenseKeyRecord | null {

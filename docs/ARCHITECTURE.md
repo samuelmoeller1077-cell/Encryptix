@@ -14,6 +14,55 @@ roblox/src/server/Games.lua  Game registry: UniverseId, name, enabled, minimum v
 config/system.json        System version, minimum supported version, status
 ```
 
+## Three layers: website, backend, licensing client interface
+
+Encryptix is split into three layers that only talk over the documented HTTP API
+([API.md](API.md)). No layer imports code from another, so each can be replaced on its own.
+
+| Layer | Where | Uses | Holds secrets? |
+| --- | --- | --- | --- |
+| **Backend** (licensing core) | `backend/src/` | SQLite, `Games.lua`, `system.json` | yes: `API_KEY`, `KEY_HASH_SECRET`, `ADMIN_TOKEN` (in `.env`, never committed) |
+| **Website** (admin) | `backend/public/admin.*` (page `/admin`) | `/v1/admin/*` with the admin token the operator types in | no, the token lives only in the tab's session |
+| **Licensing client interface** | `backend/public/index.html`, `app.js`, `styles.css` (page `/`) | public `/v1/panel/*` only | no |
+
+Inside the backend the parts are modules with one job each:
+
+```
+backend/src/http/        transport: routing, JSON, auth checks, rate limits, static files
+backend/src/app.ts       route table: maps endpoints to the modules below (no business rules)
+backend/src/license/     LicenseService: the verification order (one place, used by every endpoint)
+backend/src/keys/        key format, hashing, KeyRepository (create, find, activate, extend, revoke, counts)
+backend/src/tracking/    verification events, server sessions, statistics
+backend/src/config/      env, Games.lua data parser, system.json, hot reload
+backend/src/version/     versions, changelog
+backend/src/cli/         setup and key CLI (same repositories, no HTTP)
+```
+
+Rules that keep it modular:
+
+- Every verification, from any endpoint or client, goes through `LicenseService`, so all
+  clients get the same rules, error codes and tracking.
+- A new client (another web page, an app, a server integration) needs **no backend change**:
+  it uses the public client endpoints, or the server endpoints if it is a trusted server.
+  Its requirements are listed in [API.md](API.md#client-integration-requirements).
+- The website and the CLI share the repositories, so a key created in one is visible in the other.
+- The two web pages are static files. They can be moved to any static host or CDN; they only
+  need the backend's URL (same origin today).
+
+### Client runtimes
+
+The client interface is defined by the HTTP contract, not by one program. What a client can
+do depends on where it runs:
+
+- **Runs anywhere with HTTPS:** key input, calling `/v1/panel/verify`, showing loading,
+  success, error, expiry and version. The bundled web KeyPanel does exactly this in a browser.
+- **Depends on the host runtime:** *where* the UI is drawn and *what* a successful check
+  unlocks. A web page can only draw inside the browser; it cannot show anything inside Roblox
+  or another program. A UI inside a host program has to be built with that host's own UI and
+  HTTP facilities, and only within what that host officially allows.
+- **Never on a client:** the decision itself and any secret. The backend decides; a client
+  displays the answer.
+
 ### Why the client decides nothing
 
 Anything on the client can be changed by an exploiter. The client only sends a string to
