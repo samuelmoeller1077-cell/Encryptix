@@ -243,6 +243,25 @@ describe("public endpoints", () => {
     assert.equal(r.body.data.environment, "development");
   });
 
+  test("/health alias answers like /v1/health", async () => {
+    const r = await s.get("/health", { auth: null });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.data.status, "ok");
+    assert.equal(r.body.data.database, "ok");
+  });
+
+  test("game list shows every registered game with its minimum version", async () => {
+    const r = await s.get("/v1/games", { auth: null });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.data.systemVersion, "1.2.0");
+    const byId = Object.fromEntries(r.body.data.games.map((g: any) => [g.universeId, g]));
+    assert.equal(byId[UNIVERSE].enabled, true);
+    assert.equal(byId[DISABLED_UNIVERSE].enabled, false, "disabled games are listed as disabled");
+    assert.equal(byId[VERSIONED_UNIVERSE].minimumSupportedVersion, "1.2.0");
+    assert.equal(byId[UNIVERSE].minimumSupportedVersion, "1.0.0");
+    assert.ok(r.body.data.games.every((g: any) => !("placeId" in g)), "no PlaceId anywhere");
+  });
+
   test("game configuration by UniverseId", async () => {
     const r = await s.get(`/v1/games/${UNIVERSE}`, { auth: null });
     assert.equal(r.status, 200);

@@ -75,6 +75,13 @@ if the database does not answer.
 Current and minimum version, last changelog entries; with `clientVersion` also
 `compatible` and `updateAvailable`.
 
+### `GET /health`
+Same answer as `/v1/health`; short path for uptime monitors and load balancers.
+
+### `GET /v1/games`
+All registered experiences from `Games.lua` (placeholders with UniverseId 0 are left out):
+`{ systemVersion, games: [{ name, universeId, enabled, minimumSupportedVersion }] }`.
+
 ### `GET /v1/games/:universeId`
 `{ name, universeId, enabled, systemVersion, minimumSupportedVersion, environment }` or `404 NOT_FOUND`.
 `minimumSupportedVersion` is the minimum for this experience (system minimum or the game's `Version`).

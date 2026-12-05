@@ -70,18 +70,32 @@ export function createApp(deps: AppDeps): { server: Server; keys: KeyRepository;
   const license = new LicenseService({ keys, tracking, games: deps.games, environment: env.environment, now });
   const limiter = new RateLimiter(env.rateLimit.windowMs, now);
 
+  const health = (ctx: RequestContext): void => {
+    const dbOk = pingDatabase(deps.db);
+    const body = {
+      status: dbOk ? "ok" : "degraded",
+      environment: env.environment,
+      version: deps.games().system.version,
+      database: dbOk ? "ok" : "unavailable",
+      uptimeSeconds: Math.floor((now() - startedAt) / 1000),
+    };
+    if (!dbOk) throw new AppError(ErrorCode.SERVICE_UNAVAILABLE, "Database unavailable.", { health: body });
+    sendOk(ctx, body);
+  };
+
   const routes: Route[] = [
-    route("GET", "/v1/health", { auth: false, bucket: "general" }, (ctx) => {
-      const dbOk = pingDatabase(deps.db);
-      const body = {
-        status: dbOk ? "ok" : "degraded",
-        environment: env.environment,
-        version: deps.games().system.version,
-        database: dbOk ? "ok" : "unavailable",
-        uptimeSeconds: Math.floor((now() - startedAt) / 1000),
-      };
-      if (!dbOk) throw new AppError(ErrorCode.SERVICE_UNAVAILABLE, "Database unavailable.", { health: body });
-      sendOk(ctx, body);
+    route("GET", "/v1/health", { auth: false, bucket: "general" }, (ctx) => health(ctx)),
+    // short alias for uptime monitors and load balancers
+    route("GET", "/health", { auth: false, bucket: "general" }, (ctx) => health(ctx)),
+
+    route("GET", "/v1/games", { auth: false, bucket: "general" }, (ctx) => {
+      const cfg = deps.games();
+      sendOk(ctx, {
+        systemVersion: cfg.system.version,
+        games: cfg.games
+          .filter((g) => g.universeId !== 0) // placeholder entries are not real experiences
+          .map((g) => ({ name: g.name, universeId: g.universeId, enabled: g.enabled, minimumSupportedVersion: requiredVersion(cfg, g) })),
+      });
     }),
 
     route("GET", "/v1/version", { auth: false, bucket: "general" }, (ctx) => {

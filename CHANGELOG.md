@@ -19,6 +19,7 @@ and returns the latest entries from `GET /v1/version`.
   protected by `ADMIN_TOKEN`. New endpoints `GET /v1/admin/context`, `GET /v1/admin/keys`,
   `POST /v1/admin/keys`, `POST /v1/admin/keys/:id/revoke` (404 when `ADMIN_TOKEN` is unset).
 - `npm run setup` now also generates a random `ADMIN_TOKEN`.
+- `GET /v1/games` lists all registered experiences with their minimum version; `GET /health` alias for monitors.
 
 ## [1.0.0] - 2026-12-05
 
