@@ -26,7 +26,7 @@ export interface TestServer {
   get(path: string, opts?: { auth?: string | null }): Promise<{ status: number; body: any; headers: Headers }>;
 }
 
-export async function startTestServer(opts: { environment?: Environment; verifyMax?: number; minimumVersion?: string; panelEnabled?: boolean; publicDir?: string } = {}): Promise<TestServer> {
+export async function startTestServer(opts: { environment?: Environment; verifyMax?: number; minimumVersion?: string; panelEnabled?: boolean; publicDir?: string; adminToken?: string | null } = {}): Promise<TestServer> {
   const env: EnvConfig = {
     environment: opts.environment ?? "development",
     host: "127.0.0.1",
@@ -42,6 +42,7 @@ export async function startTestServer(opts: { environment?: Environment; verifyM
     rateLimit: { windowMs: 60_000, verifyMax: opts.verifyMax ?? 1000, generalMax: 1000 },
     trustProxy: false,
     panelEnabled: opts.panelEnabled ?? true,
+    adminToken: opts.adminToken === undefined ? null : opts.adminToken,
   };
   // same shape as the value returned by Games.lua
   const games = buildGamesConfig(

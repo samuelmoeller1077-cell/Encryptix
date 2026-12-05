@@ -22,6 +22,8 @@ export interface EnvConfig {
   trustProxy: boolean;
   /** Serve the standalone web KeyPanel and its public verify endpoint. */
   panelEnabled: boolean;
+  /** Admin token for the key-management web page and /v1/admin/*. null = admin disabled. */
+  adminToken: string | null;
 }
 
 const PLACEHOLDER = /^replace-with|^change-?me/i;
@@ -55,6 +57,13 @@ export function readEnv(env: NodeJS.ProcessEnv, backendDir: string): EnvConfig {
   const keyHashSecret = secret(env.KEY_HASH_SECRET, "KEY_HASH_SECRET");
   if (apiKey === keyHashSecret) throw new Error("API_KEY and KEY_HASH_SECRET must be different.");
 
+  // Optional admin token for the key-management page. If present it must be a real secret.
+  let adminToken: string | null = null;
+  if (env.ADMIN_TOKEN) {
+    adminToken = secret(env.ADMIN_TOKEN, "ADMIN_TOKEN");
+    if (adminToken === apiKey || adminToken === keyHashSecret) throw new Error("ADMIN_TOKEN must differ from API_KEY and KEY_HASH_SECRET.");
+  }
+
   const logLevel = (env.LOG_LEVEL ?? "info") as EnvConfig["logLevel"];
   if (!["debug", "info", "warn", "error"].includes(logLevel)) throw new Error(`LOG_LEVEL is invalid: ${logLevel}`);
 
@@ -78,5 +87,6 @@ export function readEnv(env: NodeJS.ProcessEnv, backendDir: string): EnvConfig {
     },
     trustProxy: env.TRUST_PROXY === "true",
     panelEnabled: env.PANEL_ENABLED !== "false",
+    adminToken,
   };
 }

@@ -1,0 +1,151 @@
+/* Admin dashboard styles. Reuses the variables from styles.css. */
+.admin-body { align-items: flex-start; }
+
+/* keep the hidden attribute working despite the display rules below */
+[hidden] { display: none !important; }
+
+.admin {
+	width: 100%;
+	max-width: 880px;
+	margin: 0 auto;
+	display: flex;
+	flex-direction: column;
+	gap: 18px;
+	animation: rise 0.3s ease;
+}
+
+.logo--sm { width: 34px; height: 34px; font-size: 18px; }
+
+.admin__bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 14px 18px;
+	background: var(--panel);
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+}
+
+.admin__bar-right { display: flex; align-items: center; gap: 14px; }
+.admin__meta { font-size: 13px; color: var(--subtext); }
+
+.btn-ghost {
+	background: transparent;
+	border: 1px solid var(--line-strong);
+	color: var(--subtext);
+	font-size: 13px;
+	padding: 7px 12px;
+	border-radius: 7px;
+	cursor: pointer;
+	font-family: var(--font);
+	transition: border-color 0.15s ease, color 0.15s ease;
+}
+.btn-ghost:hover { border-color: var(--accent); color: var(--text); }
+
+.card {
+	background: var(--panel);
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	padding: 22px;
+}
+
+.card__title { margin: 0 0 16px; font-size: 16px; font-weight: 700; }
+.card__title-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.card__title-row .card__title { margin: 0; }
+
+.grid { display: grid; grid-template-columns: 1fr 120px; gap: 14px; }
+
+.checkbox { font-size: 13px; color: var(--subtext); display: flex; align-items: center; gap: 7px; cursor: pointer; }
+
+.card .label { margin-top: 14px; }
+.card .input + .label { margin-top: 14px; }
+.card .button { margin-top: 18px; width: 100%; }
+
+/* Created keys */
+.created {
+	margin-top: 18px;
+	padding: 14px;
+	border: 1px solid rgba(84, 210, 146, 0.4);
+	border-radius: 8px;
+	background: rgba(84, 210, 146, 0.06);
+}
+.created__head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; font-size: 13px; }
+.created__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.created__list li {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	background: var(--field);
+	border: 1px solid var(--line);
+	border-radius: 7px;
+	padding: 9px 12px;
+	font-family: var(--mono);
+	font-size: 13px;
+	color: var(--text);
+	word-break: break-all;
+}
+.created__list .copy { flex: none; }
+
+/* Table */
+.table-wrap { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.table th {
+	text-align: left;
+	color: var(--faint);
+	font-weight: 600;
+	padding: 8px 10px;
+	border-bottom: 1px solid var(--line);
+	white-space: nowrap;
+}
+.table td {
+	padding: 10px;
+	border-bottom: 1px solid var(--line);
+	color: var(--text);
+	vertical-align: middle;
+}
+.table tr:last-child td { border-bottom: none; }
+.table .mono { font-family: var(--mono); color: var(--subtext); }
+.table .muted { color: var(--faint); }
+
+.pill {
+	display: inline-block;
+	padding: 3px 9px;
+	border-radius: 999px;
+	font-size: 11px;
+	font-weight: 700;
+}
+.pill--active { color: var(--success); background: rgba(84, 210, 146, 0.12); }
+.pill--revoked { color: var(--error); background: rgba(240, 96, 110, 0.12); }
+.pill--unused { color: var(--subtext); background: rgba(136, 151, 178, 0.12); }
+.pill--expired { color: var(--warning); background: rgba(240, 186, 84, 0.12); }
+
+.btn-revoke {
+	background: transparent;
+	border: 1px solid rgba(240, 96, 110, 0.4);
+	color: var(--error);
+	font-size: 12px;
+	padding: 5px 10px;
+	border-radius: 6px;
+	cursor: pointer;
+	font-family: var(--font);
+}
+.btn-revoke:hover { background: rgba(240, 96, 110, 0.12); }
+.btn-revoke:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.copy {
+	background: transparent;
+	border: 1px solid var(--line-strong);
+	color: var(--subtext);
+	font-size: 11px;
+	padding: 4px 9px;
+	border-radius: 6px;
+	cursor: pointer;
+	font-family: var(--font);
+}
+.copy:hover { border-color: var(--accent); color: var(--text); }
+
+@media (max-width: 560px) {
+	.grid { grid-template-columns: 1fr; }
+}

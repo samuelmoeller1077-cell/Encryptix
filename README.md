@@ -18,7 +18,7 @@ Player ── KeyPanel (client) ──remote──▶ Roblox server ──HTTPS�
 | Folder | Content |
 | --- | --- |
 | `backend/` | TypeScript API (Node.js 23.6+, no npm dependencies), key CLI, tests |
-| `backend/public/` | Standalone web KeyPanel (browser UI, no Roblox needed) |
+| `backend/public/` | Standalone web pages: verify panel (`/`) and admin key-management (`/admin`) |
 | `roblox/` | Roblox server modules, the KeyPanel UI, shared constants (Rojo layout) |
 | `roblox/src/server/Games.lua` | **Game registry**: the one list of supported experiences (UniverseId), read by Roblox and the backend |
 | `config/system.json` | System version, minimum supported version, status |
@@ -32,8 +32,7 @@ Player ── KeyPanel (client) ──remote──▶ Roblox server ──HTTPS�
 cd backend
 npm run setup        # creates backend/.env with random secrets (never committed)
 npm test             # runs the automated test suite
-npm run keys -- generate --type 24h --universe <YourUniverseId>
-npm start            # API + web panel at http://127.0.0.1:8787/
+npm start            # API + verify panel at /  and admin page at /admin
 ```
 
 Register your experience in `roblox/src/server/Games.lua` (UniverseId only), then open
@@ -46,7 +45,7 @@ Using it *inside* a Roblox experience is optional and needs server scripts in a 
 1. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the parts work together, verification order, security model
 2. [docs/BACKEND.md](docs/BACKEND.md): install, configure, start/stop, every endpoint and error code
 3. [docs/KEYS.md](docs/KEYS.md): development key CLI (generate, list, status, revoke, stats)
-4. [docs/PANEL.md](docs/PANEL.md): the standalone web KeyPanel (verify keys in a browser)
+4. [docs/PANEL.md](docs/PANEL.md): the web pages - verify panel and the admin page that **creates** keys
 5. [docs/ROBLOX.md](docs/ROBLOX.md): *(optional)* use it inside your own Roblox experience
 6. [docs/TESTING.md](docs/TESTING.md): automated tests and the Roblox Studio checklist
 7. [docs/RELEASES.md](docs/RELEASES.md): GitHub workflow, versioning, release and production checklist

@@ -32,6 +32,8 @@ duplicate keys), registry rules (duplicate UniverseId, PlaceId refused, unknown 
 games, versions), the repository's real `Games.lua`/`system.json` being valid and matching
 `Constants.lua`, the web panel (`/v1/panel/config` and `/v1/panel/verify` without an API key,
 hidden disabled games, static page served, path traversal refused, panel can be disabled),
+the admin API (`/v1/admin/*`: token required, generate/list/revoke, generated keys verify,
+bad input and unregistered universes refused, 404 when ADMIN_TOKEN is unset),
 wrong/missing API key, status endpoint, health, game config, version info, tracking,
 and unit tests for key format, hashing, semver, changelog parsing, config validation and
 log redaction.
@@ -91,6 +93,19 @@ Press **Play** and tick each item.
 
 **Tracking**
 - [ ] `npm run keys -- stats` shows the verification counts and "Requests sent (Roblox)" of the session (after the server stops or a 5-min heartbeat)
+
+## Admin key-management page (browser)
+
+Backend running with an `ADMIN_TOKEN` in `.env`, at least one experience in `Games.lua`.
+
+- [ ] Open `http://127.0.0.1:8787/admin` -> only the sign-in box shows
+- [ ] Wrong token -> "Wrong admin token", no access
+- [ ] Correct token -> dashboard with TEST MODE, create form and key list
+- [ ] Generate 2x 24h keys -> both shown once with Copy, warning "shown only once"
+- [ ] A generated key verifies on `/` (the public panel)
+- [ ] "show revoked" lists revoked keys; Revoke on an active key moves it to revoked
+- [ ] Sign out -> back to the sign-in box; reopening the page stays signed out
+- [ ] `ADMIN_TOKEN` empty in `.env`, restart -> `/admin` sign-in fails with "admin is disabled"
 
 ## Web KeyPanel (browser, no Roblox)
 

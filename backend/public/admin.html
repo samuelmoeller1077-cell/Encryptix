@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+	<meta name="robots" content="noindex" />
+	<title>Encryptix Admin - Key Management</title>
+	<link rel="icon" href="favicon.svg" type="image/svg+xml" />
+	<link rel="stylesheet" href="styles.css" />
+	<link rel="stylesheet" href="admin.css" />
+</head>
+<body class="admin-body">
+	<!-- Login -->
+	<main class="panel" id="login">
+		<header class="panel__head">
+			<div class="brand">
+				<span class="logo" aria-hidden="true">E</span>
+				<div class="brand__text">
+					<h1 class="brand__name">Encryptix Admin</h1>
+					<p class="brand__sub">Key management</p>
+				</div>
+			</div>
+		</header>
+		<form class="form" id="loginForm" autocomplete="off">
+			<label class="label" for="token">Admin token</label>
+			<input class="input key" id="token" type="password" placeholder="Paste your ADMIN_TOKEN" autocomplete="current-password" />
+			<button class="button" id="loginBtn" type="submit">
+				<span class="button__label">Sign in</span>
+				<span class="spinner" aria-hidden="true"></span>
+			</button>
+		</form>
+		<div class="message" id="loginMsg" role="status" hidden></div>
+		<footer class="panel__foot">
+			<span id="loginVersion">Encryptix</span>
+			<span>Local admin</span>
+		</footer>
+	</main>
+
+	<!-- Dashboard -->
+	<div class="admin" id="dashboard" hidden>
+		<header class="admin__bar">
+			<div class="brand">
+				<span class="logo logo--sm" aria-hidden="true">E</span>
+				<div class="brand__text">
+					<h1 class="brand__name">Encryptix Admin</h1>
+				</div>
+			</div>
+			<div class="admin__bar-right">
+				<span class="badge badge--test" id="envBadge" hidden>TEST MODE</span>
+				<span class="admin__meta" id="envMeta"></span>
+				<button class="btn-ghost" id="logout" type="button">Sign out</button>
+			</div>
+		</header>
+
+		<section class="card">
+			<h2 class="card__title">Create keys</h2>
+			<div class="grid">
+				<div>
+					<label class="label" for="genType">Type</label>
+					<div class="select-wrap"><select class="input select" id="genType"></select></div>
+				</div>
+				<div>
+					<label class="label" for="genCount">Count</label>
+					<input class="input" id="genCount" type="number" min="1" max="50" value="1" />
+				</div>
+			</div>
+			<label class="label" for="genGame">Experience</label>
+			<div class="select-wrap"><select class="input select" id="genGame"></select></div>
+			<label class="label" for="genNote">Note (optional)</label>
+			<input class="input" id="genNote" type="text" maxlength="200" placeholder="e.g. tester group A" />
+			<button class="button" id="genBtn" type="button">
+				<span class="button__label">Generate</span>
+				<span class="spinner" aria-hidden="true"></span>
+			</button>
+			<div class="message" id="genMsg" role="status" hidden></div>
+			<div class="created" id="created" hidden>
+				<div class="created__head">
+					<strong>New keys - copy them now, they are shown only once.</strong>
+					<button class="btn-ghost" id="copyAll" type="button">Copy all</button>
+				</div>
+				<ul class="created__list" id="createdList"></ul>
+			</div>
+		</section>
+
+		<section class="card">
+			<div class="card__title-row">
+				<h2 class="card__title">Keys</h2>
+				<label class="checkbox"><input type="checkbox" id="showRevoked" /> show revoked</label>
+			</div>
+			<div class="table-wrap">
+				<table class="table" id="keysTable">
+					<thead>
+						<tr>
+							<th>Key</th><th>Type</th><th>Experience</th><th>Status</th><th>Expires</th><th>Note</th><th></th>
+						</tr>
+					</thead>
+					<tbody id="keysBody"></tbody>
+				</table>
+			</div>
+			<div class="message" id="listMsg" role="status" hidden></div>
+		</section>
+	</div>
+
+	<script src="admin.js" defer></script>
+</body>
+</html>

@@ -110,13 +110,24 @@ export const VERSION_PATTERN = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 
 // ---- auth ------------------------------------------------------------------
 
-/** Constant-time comparison of the Bearer token with the configured API key. */
-export function requireApiKey(req: IncomingMessage, apiKey: string): void {
+/** Constant-time comparison of a Bearer token with an expected secret. */
+function checkBearer(req: IncomingMessage, expected: string): boolean {
   const header = req.headers.authorization ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+  if (!token) return false;
   const a = createHash("sha256").update(token).digest();
-  const b = createHash("sha256").update(apiKey).digest();
-  if (!token || !timingSafeEqual(a, b)) throw new AppError(ErrorCode.UNAUTHORIZED);
+  const b = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(a, b);
+}
+
+export function requireApiKey(req: IncomingMessage, apiKey: string): void {
+  if (!checkBearer(req, apiKey)) throw new AppError(ErrorCode.UNAUTHORIZED);
+}
+
+/** Admin auth for the key-management page. Throws NOT_FOUND when admin is off. */
+export function requireAdminToken(req: IncomingMessage, token: string | null): void {
+  if (!token) throw new AppError(ErrorCode.NOT_FOUND, "Admin is disabled. Set ADMIN_TOKEN to enable it.");
+  if (!checkBearer(req, token)) throw new AppError(ErrorCode.UNAUTHORIZED);
 }
 
 // ---- rate limiting -----------------------------------------------------------

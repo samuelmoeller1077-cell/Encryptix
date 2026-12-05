@@ -58,3 +58,34 @@ page is static, so any reverse proxy or CDN in front of the backend also works.
 - Colors: the variables at the top of `backend/public/styles.css`.
 - Texts and messages: `backend/public/app.js` (the `MESSAGES` object) and `index.html`.
 - Footer support text: `index.html` (`#supportText`).
+
+
+## Admin page
+
+`/admin` is a separate, password-protected page where **you** create keys in the browser
+instead of the command line.
+
+- Sign in with the `ADMIN_TOKEN` from `backend/.env` (`npm run setup` generates one). The token
+  is kept only in the tab's session, sent as a Bearer header, and never stored in a cookie.
+- Create keys (type, count, experience, optional note). The plaintext keys are shown **once** -
+  copy them then.
+- List keys (with their state: unused / active / expired / revoked) and revoke any active key.
+- Endpoints: `GET /v1/admin/context`, `GET /v1/admin/keys`, `POST /v1/admin/keys`,
+  `POST /v1/admin/keys/:id/revoke`. They return `404` unless `ADMIN_TOKEN` is set.
+
+Because anyone with the token can mint keys, treat it like a password: keep it secret, make it
+long and random, and only expose `/admin` over HTTPS.
+
+## Making the pages public
+
+By default the backend listens on `127.0.0.1` (your machine only). To let other people reach the
+verify panel or the admin page, you host the backend yourself on a server with a public domain
+and **HTTPS** (I cannot host it for you). Steps:
+
+1. Put the backend on a host with public HTTPS and persistent storage (see the production
+   checklist in [RELEASES.md](RELEASES.md)). Set `ENCRYPTIX_ENV=production`, `HOST=0.0.0.0`
+   (or keep `127.0.0.1` behind a reverse proxy with `TRUST_PROXY=true`), and fresh secrets.
+2. The verify panel is then at `https://your-domain/` and the admin page at
+   `https://your-domain/admin`.
+3. Keep `ADMIN_TOKEN` secret. To hide the admin page entirely, leave `ADMIN_TOKEN` empty; to hide
+   the public verify panel, set `PANEL_ENABLED=false`.

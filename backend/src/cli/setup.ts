@@ -17,8 +17,9 @@ if (existsSync(target)) {
 const secret = () => randomBytes(32).toString("base64url");
 const content = readFileSync(example, "utf8")
   .replace(/^API_KEY=.*$/m, `API_KEY=${secret()}`)
-  .replace(/^KEY_HASH_SECRET=.*$/m, `KEY_HASH_SECRET=${secret()}`);
+  .replace(/^KEY_HASH_SECRET=.*$/m, `KEY_HASH_SECRET=${secret()}`)
+  .replace(/^ADMIN_TOKEN=.*$/m, `ADMIN_TOKEN=${secret()}`);
 writeFileSync(target, content, { mode: 0o600 });
 
 console.log("Created backend/.env with new random secrets.");
-console.log("Next: put the API_KEY value into your Roblox experience secret (see docs/ROBLOX.md).");
+console.log("The key-management page is at /admin - the ADMIN_TOKEN in .env is its password.");

@@ -343,3 +343,64 @@ describe("standalone web panel", () => {
     }
   });
 });
+
+describe("admin key management", () => {
+  const ADMIN = "admin-token-0123456789-abcdefghijklmnop";
+  let s: TestServer;
+  before(async () => (s = await startTestServer({ adminToken: ADMIN })));
+  after(() => s.close());
+
+  const admin = (method: "GET" | "POST", path: string, body?: unknown) =>
+    (method === "GET" ? s.get(path, { auth: ADMIN }) : s.post(path, body, { auth: ADMIN }));
+
+  test("context needs the admin token and lists all games", async () => {
+    assert.equal((await s.get("/v1/admin/context", { auth: null })).status, 401);
+    assert.equal((await s.get("/v1/admin/context", { auth: "wrong-token-but-long-enough-000000" })).body.error.code, "UNAUTHORIZED");
+    const r = await admin("GET", "/v1/admin/context");
+    assert.equal(r.status, 200);
+    const ids = r.body.data.games.map((g: any) => g.universeId);
+    assert.ok(ids.includes(UNIVERSE) && ids.includes(DISABLED_UNIVERSE));
+    assert.deepEqual(r.body.data.keyTypes, ["1h", "24h", "7d", "lifetime"]);
+  });
+
+  test("generate returns plaintext keys that then verify", async () => {
+    const r = await admin("POST", "/v1/admin/keys", { type: "24h", count: 2, universeId: UNIVERSE, note: "batch" });
+    assert.equal(r.status, 201);
+    assert.equal(r.body.data.created.length, 2);
+    const first = r.body.data.created[0];
+    assert.match(first.key, /^ENX-DEV-/);
+    assert.match(first.id, /^key_[a-f0-9]{12}$/);
+    // a generated key really works through the normal verify endpoint
+    const v = await s.post("/v1/licenses/verify", verifyBody(first.key, UNIVERSE, "1.2.0"));
+    assert.equal(v.status, 200);
+    assert.equal(v.body.data.keyType, "24h");
+  });
+
+  test("generate rejects bad input and unregistered universes", async () => {
+    assert.equal((await admin("POST", "/v1/admin/keys", { type: "bad", universeId: UNIVERSE })).body.error.code, "INVALID_REQUEST");
+    assert.equal((await admin("POST", "/v1/admin/keys", { type: "24h", count: 99, universeId: UNIVERSE })).body.error.code, "INVALID_REQUEST");
+    assert.equal((await admin("POST", "/v1/admin/keys", { type: "24h", universeId: 42 })).body.error.code, "INVALID_REQUEST");
+    assert.equal((await admin("POST", "/v1/admin/keys", { type: "24h", universeId: UNIVERSE, extra: 1 })).body.error.code, "INVALID_REQUEST");
+  });
+
+  test("list and revoke", async () => {
+    const gen = await admin("POST", "/v1/admin/keys", { type: "7d", universeId: UNIVERSE });
+    const id = gen.body.data.created[0].id;
+    const list = await admin("GET", "/v1/admin/keys");
+    assert.ok(list.body.data.keys.some((k: any) => k.id === id));
+    assert.equal(list.body.data.keys[0].key, undefined, "plaintext is never in the list");
+    const rev = await admin("POST", "/v1/admin/keys/" + id + "/revoke", { reason: "test" });
+    assert.equal(rev.body.data.status, "revoked");
+    assert.equal((await admin("POST", "/v1/admin/keys/" + id + "/revoke")).body.error.code, "NOT_FOUND");
+  });
+
+  test("admin endpoints are 404 when no ADMIN_TOKEN is set", async () => {
+    const off = await startTestServer();
+    try {
+      assert.equal((await off.get("/v1/admin/context", { auth: null })).body.error.code, "NOT_FOUND");
+      assert.equal((await off.post("/v1/admin/keys", { type: "24h", universeId: UNIVERSE }, { auth: null })).body.error.code, "NOT_FOUND");
+    } finally {
+      off.close();
+    }
+  });
+});

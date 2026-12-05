@@ -12,6 +12,7 @@ import {
   newRequestId,
   RateLimiter,
   readJsonBody,
+  requireAdminToken,
   requireApiKey,
   sendError,
   sendOk,
@@ -20,6 +21,7 @@ import {
   type RequestContext,
 } from "./http/http.ts";
 import { serveStatic } from "./http/static.ts";
+import { isKeyType, KEY_TYPES } from "./keys/keyFormat.ts";
 import { KeyRepository } from "./keys/keyRepository.ts";
 import { LicenseService } from "./license/licenseService.ts";
 import type { Logger } from "./logging/logger.ts";
@@ -190,6 +192,82 @@ export function createApp(deps: AppDeps): { server: Server; keys: KeyRepository;
         expiresInSeconds: r.expiresInSeconds,
         lifetime: r.expiresAt === null,
       });
+    }),
+
+    // ---- admin key management (protected by ADMIN_TOKEN) -------------------
+    // Enables the key-generation web page. Disabled (404) when ADMIN_TOKEN is unset.
+    route("GET", "/admin", { auth: false, bucket: "general" }, (ctx) => {
+      if (!deps.publicDir || !serveStatic(ctx.res, deps.publicDir, "/admin.html")) {
+        throw new AppError(ErrorCode.NOT_FOUND, "Admin page not available.");
+      }
+    }),
+
+    route("GET", "/v1/admin/context", { auth: false, bucket: "general" }, (ctx) => {
+      requireAdminToken(ctx.req, env.adminToken);
+      const cfg = deps.games();
+      sendOk(ctx, {
+        environment: env.environment,
+        version: cfg.system.version,
+        keyTypes: KEY_TYPES,
+        games: cfg.games.map((g) => ({ name: g.name, universeId: g.universeId, enabled: g.enabled })),
+      });
+    }),
+
+    route("GET", "/v1/admin/keys", { auth: false, bucket: "general" }, (ctx) => {
+      requireAdminToken(ctx.req, env.adminToken);
+      const all = ctx.url.searchParams.get("all") === "1";
+      const list = keys.list({ includeRevoked: all, limit: 200 }).map((k) => ({
+        id: k.id,
+        keyPreview: k.keyPreview,
+        keyType: k.keyType,
+        environment: k.environment,
+        universeId: k.universeId,
+        status: k.status,
+        source: k.source,
+        note: k.note,
+        createdAt: new Date(k.createdAt).toISOString(),
+        activatedAt: k.activatedAt === null ? null : new Date(k.activatedAt).toISOString(),
+        expiresAt: k.expiresAt === null ? null : new Date(k.expiresAt).toISOString(),
+        revokeReason: k.revokeReason,
+      }));
+      sendOk(ctx, { keys: list });
+    }),
+
+    route("POST", "/v1/admin/keys", { auth: false, bucket: "general" }, async (ctx) => {
+      requireAdminToken(ctx.req, env.adminToken);
+      const body = await readJsonBody(ctx.req);
+      v.noExtraFields(body, ["type", "count", "universeId", "note"]);
+      if (!isKeyType(body.type)) throw new AppError(ErrorCode.INVALID_REQUEST, `"type" must be one of: ${KEY_TYPES.join(", ")}`, { field: "type" });
+      const count = body.count === undefined ? 1 : body.count;
+      if (typeof count !== "number" || !Number.isInteger(count) || count < 1 || count > 50) {
+        throw new AppError(ErrorCode.INVALID_REQUEST, '"count" must be a whole number from 1 to 50', { field: "count" });
+      }
+      const universeId = v.universeId(body.universeId);
+      if (!findGame(deps.games(), universeId)) throw new AppError(ErrorCode.INVALID_REQUEST, "universeId is not registered in Games.lua", { field: "universeId" });
+      let note: string | null = null;
+      if (body.note !== undefined) note = v.string(body, "note", { max: 200 });
+      const createdAt = now();
+      const created = [];
+      for (let i = 0; i < count; i++) {
+        const { key, record } = keys.create({ keyType: body.type, environment: env.environment, universeId, source: "website", note, now: createdAt });
+        created.push({ id: record.id, key, keyType: record.keyType, universeId: record.universeId, environment: record.environment });
+      }
+      logger.info("admin generated keys", { requestId: ctx.requestId, count, type: body.type, universeId });
+      // plaintext keys are returned ONCE here; they are not stored and cannot be shown again
+      sendOk(ctx, { environment: env.environment, created }, 201);
+    }),
+
+    route("POST", "/v1/admin/keys/:id/revoke", { auth: false, bucket: "general" }, async (ctx) => {
+      requireAdminToken(ctx.req, env.adminToken);
+      const id = v.string(ctx.params, "id", { max: 32, pattern: /^key_[a-f0-9]{12}$/ });
+      let reason: string | null = null;
+      const body = ctx.req.headers["content-length"] && ctx.req.headers["content-length"] !== "0" ? await readJsonBody(ctx.req) : {};
+      v.noExtraFields(body, ["reason"]);
+      if (body.reason !== undefined) reason = v.string(body, "reason", { max: 200 });
+      const rec = keys.revoke(id, reason, now());
+      if (!rec) throw new AppError(ErrorCode.NOT_FOUND, "Key not found or already revoked.");
+      logger.info("admin revoked key", { requestId: ctx.requestId, keyId: id });
+      sendOk(ctx, { id: rec.id, status: rec.status, revokeReason: rec.revokeReason });
     }),
   ];
 

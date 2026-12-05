@@ -15,6 +15,10 @@ and returns the latest entries from `GET /v1/version`.
   verify keys without Roblox, with a game picker, TEST MODE badge and expiry display.
 - Public, rate-limited endpoints `GET /v1/panel/config` and `POST /v1/panel/verify` (no API key,
   no internal licenseId exposed). Turn them off with `PANEL_ENABLED=false`.
+- Admin key-management web page (`/admin`): create, list and revoke keys in the browser,
+  protected by `ADMIN_TOKEN`. New endpoints `GET /v1/admin/context`, `GET /v1/admin/keys`,
+  `POST /v1/admin/keys`, `POST /v1/admin/keys/:id/revoke` (404 when `ADMIN_TOKEN` is unset).
+- `npm run setup` now also generates a random `ADMIN_TOKEN`.
 
 ## [1.0.0] - 2026-12-05
 

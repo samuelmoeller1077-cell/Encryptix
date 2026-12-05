@@ -32,7 +32,8 @@ values. It never overwrites an existing `.env`. `npm install` is not needed.
 | `RATE_LIMIT_WINDOW_MS` | Rate limit window | `60000` |
 | `RATE_LIMIT_VERIFY_MAX` / `RATE_LIMIT_GENERAL_MAX` | Requests per window per IP | `30` / `120` |
 | `TRUST_PROXY` | `true` only behind a reverse proxy/tunnel (uses `X-Forwarded-For`) | `false` |
-| `PANEL_ENABLED` | Serve the web KeyPanel and its public `/v1/panel/*` endpoints | `true` |
+| `PANEL_ENABLED` | Serve the public verify panel and its `/v1/panel/*` endpoints | `true` |
+| `ADMIN_TOKEN` | Password for the admin page (`/admin`) and `/v1/admin/*`. Empty = admin off | set by setup |
 
 The server refuses to start if a secret is missing, shorter than 32 characters, still the
 placeholder, or if both secrets are equal.
@@ -108,6 +109,19 @@ registered experiences. Used to fill the panel's dropdown and the TEST MODE badg
 Body `{ key, universeId }` (system version is taken from the config). On success:
 `{ valid: true, keyType, environment, expiresAt, expiresInSeconds, lifetime }`. The internal
 `licenseId` is **not** returned. Errors use the same codes as `/v1/licenses/verify`.
+
+### Admin key management (protected by `ADMIN_TOKEN`)
+
+The key-generation web page (`/admin`) uses these. They need `Authorization: Bearer <ADMIN_TOKEN>`
+and return `404` when `ADMIN_TOKEN` is not set. Anyone with the token can create keys, so serve
+them only over HTTPS when public. See [PANEL.md](PANEL.md#admin-page).
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/v1/admin/context` | environment, version, key types, all registered games |
+| GET | `/v1/admin/keys?all=1` | list keys (no plaintext); `all=1` includes revoked |
+| POST | `/v1/admin/keys` | create keys: `{ type, count?, universeId, note? }` -> plaintext keys, **once** |
+| POST | `/v1/admin/keys/:id/revoke` | revoke a key: `{ reason? }` |
 
 ## Error codes
 
