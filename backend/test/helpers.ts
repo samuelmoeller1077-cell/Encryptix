@@ -26,7 +26,7 @@ export interface TestServer {
   get(path: string, opts?: { auth?: string | null }): Promise<{ status: number; body: any; headers: Headers }>;
 }
 
-export async function startTestServer(opts: { environment?: Environment; verifyMax?: number; minimumVersion?: string } = {}): Promise<TestServer> {
+export async function startTestServer(opts: { environment?: Environment; verifyMax?: number; minimumVersion?: string; panelEnabled?: boolean; publicDir?: string } = {}): Promise<TestServer> {
   const env: EnvConfig = {
     environment: opts.environment ?? "development",
     host: "127.0.0.1",
@@ -41,6 +41,7 @@ export async function startTestServer(opts: { environment?: Environment; verifyM
     changelogPath: "",
     rateLimit: { windowMs: 60_000, verifyMax: opts.verifyMax ?? 1000, generalMax: 1000 },
     trustProxy: false,
+    panelEnabled: opts.panelEnabled ?? true,
   };
   // same shape as the value returned by Games.lua
   const games = buildGamesConfig(
@@ -54,7 +55,7 @@ export async function startTestServer(opts: { environment?: Environment; verifyM
   const changelog = parseChangelog("## [1.2.0] - 2026-12-05\n- newest\n## [1.0.0] - 2026-11-01\n- first\n");
   const clock = { now: Date.UTC(2026, 11, 5, 12, 0, 0) };
   const db = openDatabase(":memory:");
-  const app = createApp({ env, db, games: () => games, changelog: () => changelog, logger: silentLogger, now: () => clock.now });
+  const app = createApp({ env, db, publicDir: opts.publicDir, games: () => games, changelog: () => changelog, logger: silentLogger, now: () => clock.now });
   await new Promise<void>((r) => app.server.listen(0, "127.0.0.1", () => r()));
   const url = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
 

@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { DISABLED_UNIVERSE, startTestServer, UNIVERSE, VERSIONED_UNIVERSE, verifyBody, type TestServer } from "./helpers.ts";
 
 const HOUR = 60 * 60 * 1000;
@@ -281,5 +282,64 @@ describe("public endpoints", () => {
     assert.equal(bad.body.error.code, "INVALID_REQUEST");
     const noAuth = await s.post("/v1/tracking/sessions", { ...base, event: "start" }, { auth: null });
     assert.equal(noAuth.status, 401);
+  });
+});
+
+describe("standalone web panel", () => {
+  let s: TestServer;
+  const publicDir = fileURLToPath(new URL("../public", import.meta.url));
+  before(async () => (s = await startTestServer({ publicDir })));
+  after(() => s.close());
+
+  const newKey = (type: "1h" | "24h" | "7d" | "lifetime" = "24h", universeId = UNIVERSE) =>
+    s.app.keys.create({ keyType: type, environment: "development", universeId, source: "test", now: s.clock.now }).key;
+
+  test("config is public and lists only enabled, registered games", async () => {
+    const r = await s.get("/v1/panel/config", { auth: null });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.data.environment, "development");
+    assert.equal(r.body.data.version, "1.2.0");
+    const ids = r.body.data.games.map((g: any) => g.universeId);
+    assert.ok(ids.includes(UNIVERSE));
+    assert.ok(!ids.includes(DISABLED_UNIVERSE), "disabled games are hidden");
+  });
+
+  test("panel verify works without an API key and hides the licenseId", async () => {
+    const r = await s.post("/v1/panel/verify", { key: newKey("24h"), universeId: UNIVERSE }, { auth: null });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.data.valid, true);
+    assert.equal(r.body.data.keyType, "24h");
+    assert.equal(r.body.data.lifetime, false);
+    assert.ok(r.body.data.expiresInSeconds > 0);
+    assert.equal(r.body.data.licenseId, undefined, "internal id must not be exposed");
+  });
+
+  test("panel verify rejects invalid keys, wrong universe and extra fields", async () => {
+    assert.equal((await s.post("/v1/panel/verify", { key: "ENX-DEV-AAAAA-BBBBB-CCCCC-DDDDD", universeId: UNIVERSE }, { auth: null })).body.error.code, "INVALID_KEY");
+    assert.equal((await s.post("/v1/panel/verify", { key: newKey("24h", UNIVERSE), universeId: VERSIONED_UNIVERSE }, { auth: null })).body.error.code, "WRONG_UNIVERSE");
+    assert.equal((await s.post("/v1/panel/verify", { key: newKey(), universeId: UNIVERSE, placeId: 1 }, { auth: null })).body.error.code, "INVALID_REQUEST");
+  });
+
+  test("the panel page and its assets are served", async () => {
+    const page = await s.get("/", { auth: null });
+    assert.equal(page.status, 200);
+    assert.ok(typeof page.body === "string" && page.body.includes("Encryptix"));
+    assert.equal((await s.get("/app.js", { auth: null })).status, 200);
+    assert.equal((await s.get("/styles.css", { auth: null })).status, 200);
+  });
+
+  test("path traversal is refused", async () => {
+    const r = await s.get("/../package.json", { auth: null });
+    assert.equal(r.status, 404);
+  });
+
+  test("the panel can be turned off", async () => {
+    const off = await startTestServer({ panelEnabled: false, publicDir });
+    try {
+      assert.equal((await off.get("/v1/panel/config", { auth: null })).body.error.code, "NOT_FOUND");
+      assert.equal((await off.post("/v1/panel/verify", { key: "x", universeId: UNIVERSE }, { auth: null })).body.error.code, "NOT_FOUND");
+    } finally {
+      off.close();
+    }
   });
 });

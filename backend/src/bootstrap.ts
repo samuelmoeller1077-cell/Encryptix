@@ -55,6 +55,7 @@ function combined(system: () => SystemInfo, registry: () => GameEntry[], onError
 
 export interface Runtime {
   env: EnvConfig;
+  publicDir: string;
   db: Db;
   games: () => GamesConfig;
   changelog: () => ChangelogEntry[];
@@ -68,5 +69,6 @@ export function bootstrap(onConfigError?: (e: unknown) => void): Runtime {
   const games = combined(system, registry, onConfigError);
   const changelog = watchedFile(env.changelogPath, loadChangelog, onConfigError);
   const db = openDatabase(env.databasePath);
-  return { env, db, games, changelog };
+  const publicDir = resolve(BACKEND_DIR, "public");
+  return { env, db, publicDir, games, changelog };
 }

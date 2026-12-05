@@ -20,6 +20,8 @@ export interface EnvConfig {
   changelogPath: string;
   rateLimit: { windowMs: number; verifyMax: number; generalMax: number };
   trustProxy: boolean;
+  /** Serve the standalone web KeyPanel and its public verify endpoint. */
+  panelEnabled: boolean;
 }
 
 const PLACEHOLDER = /^replace-with|^change-?me/i;
@@ -75,5 +77,6 @@ export function readEnv(env: NodeJS.ProcessEnv, backendDir: string): EnvConfig {
       generalMax: int(env.RATE_LIMIT_GENERAL_MAX, 120, "RATE_LIMIT_GENERAL_MAX"),
     },
     trustProxy: env.TRUST_PROXY === "true",
+    panelEnabled: env.PANEL_ENABLED !== "false",
   };
 }

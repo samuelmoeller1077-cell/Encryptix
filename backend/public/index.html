@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+	<meta name="robots" content="noindex" />
+	<title>Encryptix License Verification</title>
+	<link rel="icon" href="favicon.svg" type="image/svg+xml" />
+	<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+	<main class="panel" aria-live="polite">
+		<header class="panel__head">
+			<div class="brand">
+				<span class="logo" aria-hidden="true">E</span>
+				<div class="brand__text">
+					<h1 class="brand__name">Encryptix</h1>
+					<p class="brand__sub">License verification</p>
+				</div>
+			</div>
+			<span class="badge badge--test" id="testBadge" hidden>TEST MODE</span>
+		</header>
+
+		<form class="form" id="form" autocomplete="off" novalidate>
+			<label class="label" for="game">Experience</label>
+			<div class="select-wrap">
+				<select class="input select" id="game" name="game"></select>
+			</div>
+
+			<label class="label" for="key">License key</label>
+			<input
+				class="input key"
+				id="key"
+				name="key"
+				type="text"
+				inputmode="latin"
+				spellcheck="false"
+				autocapitalize="characters"
+				placeholder="ENX-XXXXX-XXXXX-XXXXX-XXXXX"
+				maxlength="64"
+			/>
+
+			<button class="button" id="submit" type="submit">
+				<span class="button__label">Verify key</span>
+				<span class="spinner" aria-hidden="true"></span>
+			</button>
+		</form>
+
+		<div class="status">
+			<span class="dot" id="dot"></span>
+			<span class="status__text" id="statusText">Loading...</span>
+		</div>
+
+		<div class="message" id="message" role="status" hidden></div>
+
+		<footer class="panel__foot">
+			<span id="versionText">v-</span>
+			<span id="supportText">Self-hosted Encryptix backend</span>
+		</footer>
+	</main>
+
+	<script src="app.js" defer></script>
+</body>
+</html>

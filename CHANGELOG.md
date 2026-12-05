@@ -11,6 +11,10 @@ and returns the latest entries from `GET /v1/version`.
 - `config/games.json` replaced by `config/system.json` (system version only); games moved to Games.lua. New backend settings `SYSTEM_CONFIG_PATH` and `GAMES_REGISTRY_PATH` (defaults work without changes).
 - Tracking counts verification requests per server (`verifyRequests`); 1.0.0 servers stay compatible.
 - Key CLI: default UniverseId is the first registered one that is not 0.
+- Standalone web KeyPanel (`backend/public/`), served by the backend at `/`: a browser page to
+  verify keys without Roblox, with a game picker, TEST MODE badge and expiry display.
+- Public, rate-limited endpoints `GET /v1/panel/config` and `POST /v1/panel/verify` (no API key,
+  no internal licenseId exposed). Turn them off with `PANEL_ENABLED=false`.
 
 ## [1.0.0] - 2026-12-05
 

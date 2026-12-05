@@ -18,6 +18,7 @@ Player ── KeyPanel (client) ──remote──▶ Roblox server ──HTTPS�
 | Folder | Content |
 | --- | --- |
 | `backend/` | TypeScript API (Node.js 23.6+, no npm dependencies), key CLI, tests |
+| `backend/public/` | Standalone web KeyPanel (browser UI, no Roblox needed) |
 | `roblox/` | Roblox server modules, the KeyPanel UI, shared constants (Rojo layout) |
 | `roblox/src/server/Games.lua` | **Game registry**: the one list of supported experiences (UniverseId), read by Roblox and the backend |
 | `config/system.json` | System version, minimum supported version, status |
@@ -32,20 +33,23 @@ cd backend
 npm run setup        # creates backend/.env with random secrets (never committed)
 npm test             # runs the automated test suite
 npm run keys -- generate --type 24h --universe <YourUniverseId>
-npm start            # http://127.0.0.1:8787/v1/health
+npm start            # API + web panel at http://127.0.0.1:8787/
 ```
 
-Then set your UniverseId in `roblox/src/server/Games.lua` (the only place), put the
-Roblox code into your place and test in Studio. Step by step: [docs/ROBLOX.md](docs/ROBLOX.md).
+Register your experience in `roblox/src/server/Games.lua` (UniverseId only), then open
+`http://127.0.0.1:8787/` and verify a key in the browser: [docs/PANEL.md](docs/PANEL.md).
+Using it *inside* a Roblox experience is optional and needs server scripts in a game you own
+([docs/ROBLOX.md](docs/ROBLOX.md)); the backend, keys and web panel work without that.
 
 ## Documentation
 
 1. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the parts work together, verification order, security model
 2. [docs/BACKEND.md](docs/BACKEND.md): install, configure, start/stop, every endpoint and error code
 3. [docs/KEYS.md](docs/KEYS.md): development key CLI (generate, list, status, revoke, stats)
-4. [docs/ROBLOX.md](docs/ROBLOX.md): install the Roblox part, secrets, using `Authorization` in your game
-5. [docs/TESTING.md](docs/TESTING.md): automated tests and the Roblox Studio checklist
-6. [docs/RELEASES.md](docs/RELEASES.md): GitHub workflow, versioning, release and production checklist
+4. [docs/PANEL.md](docs/PANEL.md): the standalone web KeyPanel (verify keys in a browser)
+5. [docs/ROBLOX.md](docs/ROBLOX.md): *(optional)* use it inside your own Roblox experience
+6. [docs/TESTING.md](docs/TESTING.md): automated tests and the Roblox Studio checklist
+7. [docs/RELEASES.md](docs/RELEASES.md): GitHub workflow, versioning, release and production checklist
 
 ## Requirements
 

@@ -30,7 +30,9 @@ controllable clock, so nothing touches your `data/` folder. They cover:
 Plus: Games.lua parser (documented format, comments, rejects function calls/operators/variables,
 duplicate keys), registry rules (duplicate UniverseId, PlaceId refused, unknown fields, disabled
 games, versions), the repository's real `Games.lua`/`system.json` being valid and matching
-`Constants.lua`, wrong/missing API key, status endpoint, health, game config, version info, tracking,
+`Constants.lua`, the web panel (`/v1/panel/config` and `/v1/panel/verify` without an API key,
+hidden disabled games, static page served, path traversal refused, panel can be disabled),
+wrong/missing API key, status endpoint, health, game config, version info, tracking,
 and unit tests for key format, hashing, semver, changelog parsing, config validation and
 log redaction.
 
@@ -89,5 +91,18 @@ Press **Play** and tick each item.
 
 **Tracking**
 - [ ] `npm run keys -- stats` shows the verification counts and "Requests sent (Roblox)" of the session (after the server stops or a 5-min heartbeat)
+
+## Web KeyPanel (browser, no Roblox)
+
+Backend running, at least one enabled experience in `Games.lua`, a key generated.
+
+- [ ] Open `http://127.0.0.1:8787/` -> blue panel, TEST MODE badge, version shown
+- [ ] The experience dropdown lists your enabled games (disabled ones are missing)
+- [ ] Empty / short key -> "invalid format", no request sent
+- [ ] Valid key -> green "Verified" with key type and expiry (or "never expires")
+- [ ] Unknown key -> "This key is not valid"
+- [ ] Revoked key -> "revoked" message
+- [ ] Stop the backend, submit -> "Cannot reach the backend" warning
+- [ ] `PANEL_ENABLED=false`, restart -> `/` and `/v1/panel/*` return 404
 
 Reset everything afterwards (`enabled: true`, minimum `1.0.0`, correct UniverseId).

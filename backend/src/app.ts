@@ -19,6 +19,7 @@ import {
   VERSION_PATTERN,
   type RequestContext,
 } from "./http/http.ts";
+import { serveStatic } from "./http/static.ts";
 import { KeyRepository } from "./keys/keyRepository.ts";
 import { LicenseService } from "./license/licenseService.ts";
 import type { Logger } from "./logging/logger.ts";
@@ -31,6 +32,8 @@ export interface AppDeps {
   games: () => GamesConfig;
   changelog: () => ChangelogEntry[];
   logger: Logger;
+  /** Folder with the standalone web KeyPanel. Omitted in tests. */
+  publicDir?: string;
   now?: () => number;
   startedAt?: number;
 }
@@ -151,6 +154,43 @@ export function createApp(deps: AppDeps): { server: Server; keys: KeyRepository;
       });
       sendOk(ctx, { recorded: true });
     }),
+
+    // ---- standalone web KeyPanel (no Roblox) -------------------------------
+    // Public (no API key): the panel runs in a browser. Rate limited, and keys
+    // are high-entropy. Turn it off with PANEL_ENABLED=false for machine-only use.
+    route("GET", "/v1/panel/config", { auth: false, bucket: "general" }, (ctx) => {
+      if (!env.panelEnabled) throw new AppError(ErrorCode.NOT_FOUND, "The web panel is disabled.");
+      const cfg = deps.games();
+      sendOk(ctx, {
+        name: cfg.system.name,
+        version: cfg.system.version,
+        environment: env.environment,
+        status: cfg.system.status,
+        games: cfg.games.filter((g) => g.enabled && g.universeId !== 0).map((g) => ({ name: g.name, universeId: g.universeId })),
+      });
+    }),
+
+    route("POST", "/v1/panel/verify", { auth: false, bucket: "verify" }, async (ctx) => {
+      if (!env.panelEnabled) throw new AppError(ErrorCode.NOT_FOUND, "The web panel is disabled.");
+      const body = await readJsonBody(ctx.req);
+      v.noExtraFields(body, ["key", "universeId"]);
+      const input = {
+        key: v.string(body, "key", { min: 8, max: 64 }),
+        universeId: v.universeId(body.universeId),
+        systemVersion: deps.games().system.version,
+      };
+      const r = license.verify(input);
+      logger.info("panel verify", { requestId: ctx.requestId, universeId: input.universeId, keyType: r.keyType });
+      // the panel is public: expose only what a key holder may see, not the internal licenseId
+      sendOk(ctx, {
+        valid: true,
+        keyType: r.keyType,
+        environment: r.environment,
+        expiresAt: r.expiresAt,
+        expiresInSeconds: r.expiresInSeconds,
+        lifetime: r.expiresAt === null,
+      });
+    }),
   ];
 
   const server = createServer(async (req, res) => {
@@ -179,7 +219,13 @@ export function createApp(deps: AppDeps): { server: Server; keys: KeyRepository;
         r.keys.forEach((k, i) => (ctx.params[k] = m[i + 1]));
         break;
       }
-      if (!match) throw new AppError(methodMismatch ? ErrorCode.INVALID_REQUEST : ErrorCode.NOT_FOUND, methodMismatch ? "Method not allowed." : "Route not found.");
+      if (!match) {
+        if (!methodMismatch && req.method === "GET" && deps.publicDir && serveStatic(res, deps.publicDir, ctx.url.pathname)) {
+          code = "STATIC";
+          return;
+        }
+        throw new AppError(methodMismatch ? ErrorCode.INVALID_REQUEST : ErrorCode.NOT_FOUND, methodMismatch ? "Method not allowed." : "Route not found.");
+      }
 
       const max = match.bucket === "verify" ? env.rateLimit.verifyMax : env.rateLimit.generalMax;
       const wait = limiter.hit(match.bucket, ctx.ip, max);

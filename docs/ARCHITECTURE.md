@@ -8,6 +8,7 @@ roblox/src/shared/        Constants (version, remote names, key format), Message
 roblox/src/server/        Config, GameGuard, Secrets, BackendClient, ServerStatus,
                           LicenseService, Authorization, Tracking, init.server.lua
 backend/src/              HTTP API, license logic, key storage, tracking, versioning, logging
+backend/public/           Standalone web KeyPanel (browser UI served by the backend)
 roblox/src/server/Games.lua  Game registry: UniverseId, name, enabled, minimum version per game
                           (required by the Roblox server, read as plain data by the backend)
 config/system.json        System version, minimum supported version, status

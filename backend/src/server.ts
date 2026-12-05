@@ -12,9 +12,9 @@ try {
   process.exit(1);
 }
 
-const { env, db, games, changelog } = runtime;
+const { env, db, publicDir, games, changelog } = runtime;
 const logger = createLogger({ level: env.logLevel, file: env.logFile });
-const { server } = createApp({ env, db, games, changelog, logger });
+const { server } = createApp({ env, db, publicDir, games, changelog, logger });
 
 const cfg = games();
 for (const g of cfg.games) {
@@ -32,6 +32,7 @@ server.listen(env.port, env.host, () => {
     environment: env.environment,
     version: cfg.system.version,
     games: cfg.games.map((g) => `${g.name} (${g.universeId})`),
+    panel: env.panelEnabled ? `http://${env.host}:${env.port}/` : "disabled",
   });
 });
 

@@ -32,6 +32,7 @@ values. It never overwrites an existing `.env`. `npm install` is not needed.
 | `RATE_LIMIT_WINDOW_MS` | Rate limit window | `60000` |
 | `RATE_LIMIT_VERIFY_MAX` / `RATE_LIMIT_GENERAL_MAX` | Requests per window per IP | `30` / `120` |
 | `TRUST_PROXY` | `true` only behind a reverse proxy/tunnel (uses `X-Forwarded-For`) | `false` |
+| `PANEL_ENABLED` | Serve the web KeyPanel and its public `/v1/panel/*` endpoints | `true` |
 
 The server refuses to start if a secret is missing, shorter than 32 characters, still the
 placeholder, or if both secrets are equal.
@@ -49,7 +50,8 @@ npm run dev      # restarts on code changes
 Stop with `Ctrl+C`; the server finishes open requests and closes the database. If port 8787
 is in use, the server says so and exits; change `PORT` or stop the other program.
 
-Check that it runs: open `http://127.0.0.1:8787/v1/health` in a browser.
+Check that it runs: open `http://127.0.0.1:8787/v1/health` in a browser. The web KeyPanel is at
+`http://127.0.0.1:8787/` (unless `PANEL_ENABLED=false`).
 
 ## Response format
 
@@ -92,6 +94,20 @@ Re-checks a license by its id. Same success data and error codes as verify.
 { "serverId": "...", "universeId": 123, "systemVersion": "1.1.0", "event": "start|heartbeat|end",
   "stats": { "verifyRequests": 0, "verifySuccess": 0, "verifyFailed": 0, "backendErrors": 0 } }
 ```
+
+### Web panel (public, only when `PANEL_ENABLED=true`)
+
+These power the standalone browser KeyPanel and need **no** API key, so the key never has to
+live in a browser. They are rate limited like the other endpoints. See [PANEL.md](PANEL.md).
+
+#### `GET /v1/panel/config`
+`{ name, version, environment, status, games: [{ name, universeId }] }` - only enabled,
+registered experiences. Used to fill the panel's dropdown and the TEST MODE badge.
+
+#### `POST /v1/panel/verify`
+Body `{ key, universeId }` (system version is taken from the config). On success:
+`{ valid: true, keyType, environment, expiresAt, expiresInSeconds, lifetime }`. The internal
+`licenseId` is **not** returned. Errors use the same codes as `/v1/licenses/verify`.
 
 ## Error codes
 
